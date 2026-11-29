@@ -543,7 +543,7 @@ def crisis_page(m, params):
                      else max(window.index[-1], recovery_dates.max()))
         path = m.cumulative(results.loc[start:last_date])
         fig, ax = plt.subplots(figsize=(11, 3.8))
-        path.plot(ax=ax, color=[SERIES[c] for c in path.columns], linewidth=1.8)
+        path.plot(ax=ax, color=[SERIES.get(c, "#6B6B6B") for c in path.columns], linewidth=1.8)
         ax.axhline(1, color="#9A9A96", linestyle="--", linewidth=.9, label="Pre-crisis starting value")
         ax.axvspan(path.index[0], window.index[-1], color=ACCENT, alpha=.07)
         ax.set_xlabel("")
