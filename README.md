@@ -31,8 +31,9 @@ liquidation is not charged. All portfolios use the same conventions.
 
 Prices start in February 2006. **Backtest returns start in March 2007 and end
 in October 2026.** Thirteen prices are needed to estimate twelve monthly returns.
-The benchmark is 40/60 SPY/AGG (40% equity, 60% bonds), rebalanced monthly.
-It has the same 60% bond share as the strategy's core.
+The benchmark is a fixed-weight version of the strategy's own assets: 60% AGG plus
+13.33% each in SPY, GLD and DBC, rebalanced monthly with the same costs. It shows
+what the rules (inverse-volatility weights and trend filter) add.
 
 Data: Yahoo Finance API via `yfinance`, adjusted daily ETF closes converted to
 calendar month-end. Cash return is the preceding `^IRX` annual quoted yield
@@ -54,7 +55,7 @@ month-end drawdowns since March 2007.
 The portal's **Crisis Analysis** page uses the notebook's return windows:
 Nov 2007–Feb 2009, Jan–Mar 2020 and Jan–Sep 2022. The preceding month-end is
 the starting value of 1. It compares net returns, local maximum drawdown and
-recovery for the strategy and 40/60 benchmark. Recovery counts months from
+recovery for the strategy and fixed-weight benchmark. Recovery counts months from
 the lowest value inside the crisis to the first subsequent return to the
 pre-crisis starting value; unrecovered paths are labelled through the sample end.
 Month-end observations understate intramonth losses.
