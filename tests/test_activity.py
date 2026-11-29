@@ -16,7 +16,7 @@ class ActivityChecks(unittest.TestCase):
                                    index=dates, columns=model.ASSETS)
         self.rf = pd.Series(.001, index=dates)
 
-    def history(self, core=.6, cost=10, ma=10, capital=100_000.):
+    def history(self, core=.6, cost=10, ma=model.MA_MONTHS, capital=100_000.):
         detail = model.run_all(self.prices, self.rf, core, ma, cost,
                                end=str(self.prices.index[-1].date()))[-1]
         months, decisions = rebalance_history(model, self.prices, detail, ma, capital)
@@ -53,7 +53,7 @@ class ActivityChecks(unittest.TestCase):
         changed = self.prices.copy()
         changed.iloc[-1] *= 2
         detail = model.run_all(changed, self.rf, end=str(changed.index[-1].date()))[-1]
-        _, revised = rebalance_history(model, changed, detail, 10)
+        _, revised = rebalance_history(model, changed, detail, model.MA_MONTHS)
         pd.testing.assert_frame_equal(decisions, revised)
 
     def test_constant_targets_still_explain_drift_trades(self):
