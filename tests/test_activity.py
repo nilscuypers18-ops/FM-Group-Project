@@ -16,10 +16,10 @@ class ActivityChecks(unittest.TestCase):
                                    index=dates, columns=model.ASSETS)
         self.rf = pd.Series(.001, index=dates)
 
-    def history(self, core=.6, cost=10, ma=10, capital=100_000.):
+    def history(self, core=.6, cost=10, ma=10, capital=100_000., vol=model.VOL_MONTHS):
         detail = model.run_all(self.prices, self.rf, core, ma, cost,
-                               end=str(self.prices.index[-1].date()))[-1]
-        months, decisions = rebalance_history(model, self.prices, detail, ma, capital)
+                               end=str(self.prices.index[-1].date()), vol_months=vol)[-1]
+        months, decisions = rebalance_history(model, self.prices, detail, ma, capital, vol_months=vol)
         return detail, months, decisions
 
     def test_every_trade_and_cost_reconciles_with_engine(self):
@@ -41,19 +41,22 @@ class ActivityChecks(unittest.TestCase):
         np.testing.assert_allclose(grouped.trade_pp.sum().iloc[1:], 0, atol=1e-12)
 
     def test_cash_and_trend_evidence_uses_signal_month_not_return_month(self):
-        _, months, decisions = self.history()
+        _, months, decisions = self.history(vol=6)
         signals = model.trend_signal(self.prices[model.SATELLITE])
+        volatility = model.rolling_vol(self.prices[model.SATELLITE], 6)
+        self.assertTrue((months.vol_months == 6).all())
         for date, block in decisions.groupby("signal_date"):
             satellites = block.set_index("asset").loc[model.SATELLITE]
             expected = signals.loc[date].astype(bool)
             np.testing.assert_allclose(satellites.adjusted_close, self.prices.loc[date, model.SATELLITE])
+            np.testing.assert_allclose(satellites.annual_volatility, volatility.loc[date])
             np.testing.assert_allclose(satellites.target_weight, satellites.satellite_budget * expected)
             cash = block.set_index("asset").loc[model.TBILL, "target_weight"]
             self.assertAlmostEqual(cash, satellites.loc[~expected, "satellite_budget"].sum())
         changed = self.prices.copy()
         changed.iloc[-1] *= 2
-        detail = model.run_all(changed, self.rf, end=str(changed.index[-1].date()))[-1]
-        _, revised = rebalance_history(model, changed, detail, 10)
+        detail = model.run_all(changed, self.rf, end=str(changed.index[-1].date()), vol_months=6)[-1]
+        _, revised = rebalance_history(model, changed, detail, 10, vol_months=6)
         pd.testing.assert_frame_equal(decisions, revised)
 
     def test_constant_targets_still_explain_drift_trades(self):

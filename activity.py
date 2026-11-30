@@ -10,7 +10,7 @@ import pandas as pd
 TRADE_TOLERANCE = 1e-12
 
 
-def rebalance_history(model, prices, detail, ma_months, initial_capital=100_000.0):
+def rebalance_history(model, prices, detail, ma_months, initial_capital=100_000.0, *, vol_months=None):
     """Return monthly events and per-asset decisions, including unchanged assets.
 
     The standard app uses a one-month lag: a February signal is assumed to
@@ -21,7 +21,8 @@ def rebalance_history(model, prices, detail, ma_months, initial_capital=100_000.
         raise ValueError("Illustrative initial investment must be positive and finite.")
     signals = model.trend_signal(prices[model.SATELLITE], ma_months)
     sma = prices[model.SATELLITE].rolling(ma_months, min_periods=ma_months).mean()
-    vol = model.rolling_vol(prices[model.SATELLITE])
+    vol_months = model.VOL_MONTHS if vol_months is None else vol_months
+    vol = model.rolling_vol(prices[model.SATELLITE], vol_months)
     inverse = 1 / vol.where(vol > 0)
     shares = inverse.div(inverse.sum(axis=1, min_count=len(model.SATELLITE)), axis=0)
     assets = [c.removeprefix("weight_") for c in detail if c.startswith("weight_")]
@@ -29,7 +30,7 @@ def rebalance_history(model, prices, detail, ma_months, initial_capital=100_000.
     capital = float(initial_capital)
     scenario = {
         "initial_capital_usd": float(initial_capital), "ma_months": ma_months,
-        "vol_months": model.VOL_MONTHS,
+        "vol_months": vol_months,
         "core_weight": detail[f"weight_{model.CORE}"].iloc[0],
         "cost_bps": detail.cost.iloc[0] / detail.turnover.iloc[0] * 10000,
     }

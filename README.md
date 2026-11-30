@@ -70,7 +70,7 @@ and strategy–benchmark correlation are held fixed; months are independent.
 The page shows 5th–95th and 25th–75th percentile bands, medians, mean terminal wealth
 and the probability of ending below the initial nominal capital. Calibration,
 formulas, course connection and model limits are explained on the page. CSV exports
-include inputs and summary results, plus monthly bands. Manager assumptions update
+include inputs and summary results, plus monthly bands. Changes on Scenarios update
 the underlying backtest and therefore the simulation's calibration.
 
 The calculation lives in section 6 of the master notebook and is loaded by `app.py`,
@@ -118,23 +118,32 @@ py -3.12 -m venv .venv
 
 The app opens on a **T Capital** landing page. **Log in as investor** and **Log in
 as manager** are one-click demo navigation without passwords or accounts. After login,
-a side navigation shows Overview, Investment Approach, Performance, Fund Insights,
-Crisis Analysis, Monte Carlo, Trade History and Team. Investors see
-the base strategy; managers can change the MA length, core weight and costs in the
-sidebar. The Team page shows all six members and their student
+a side navigation shows Overview, Scenarios, Investment Approach, Performance,
+Fund Insights, Crisis Analysis, Monte Carlo, Trade History and Team. Both demo roles
+can open Scenarios directly from Overview or the navigation. The Team page shows all six members and their student
 IDs. Edit `TEAM` in `portal.py` to add local photo paths.
+
+**Scenarios** lets both roles adjust the AGG core, trend window, satellite volatility
+lookback and trading costs. The presets change one assumption from the base strategy
+and Reset to base restores the notebook defaults. The comparison shows CAGR, maximum
+drawdown, volatility and ending wealth for the base strategy, the active scenario and
+the 40/60 benchmark over the same months. The base strategy uses the original cost
+setting. The benchmark uses the active scenario's trading cost, as on the other
+pages. The volatility lookback is capped at 12 months so all settings preserve the
+March 2007 start date. The active assumptions carry across pages during the demo session.
 
 **Investment Approach** explains the mandate, core/satellite allocation, asset universe,
 trend filter, volatility sizing, implementation and limitations without a data download.
 **Fund Insights** explains indexed asset paths, monthly return correlations, rolling
-12-month volatility and invested satellite vs cash exposure. Manager assumptions
-apply throughout, and pages label scenarios that differ from the base strategy.
+12-month volatility and invested satellite vs cash exposure.
 
 **Overview** accepts an illustrative initial investment and shows the strategy and
-benchmark ending values, USD wealth paths and CAGR. The amount is retained when
-switching to Trade History. **Performance** includes compounded calendar-year
-returns (partial years marked with `*`) and a portfolio-selectable monthly heatmap;
-unobserved months remain blank. Annual returns and crisis summaries have CSV exports.
+benchmark ending values, USD wealth paths and CAGR. The initial investment carries
+across Overview, Scenarios, Trade History and Monte Carlo. **Performance** filters
+results to a selected range of return months. Its value and drawdown charts show
+monthly values on hover and share a drag-to-zoom timeline. Calendar-year returns
+mark partial years with `*` and the monthly heatmap leaves unobserved months blank.
+Annual returns and crisis summaries have CSV exports.
 
 **Trade History** shows the opening allocation and every monthly review: drifted
 holdings before the trade, new targets, buys/sells, costs, trend inputs and a short

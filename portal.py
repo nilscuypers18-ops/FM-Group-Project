@@ -9,6 +9,7 @@ import calendar
 from html import escape
 from pathlib import Path
 
+import altair as alt
 import matplotlib
 
 matplotlib.use("Agg")  # Streamlit renders images; no desktop plotting backend is needed.
@@ -40,8 +41,8 @@ ASSETS = {  # ticker -> name, role, colour
     "DBC": ("Commodities", "Satellite", "#8C9BF5"),
     "TBILL": ("3M US T-Bills", "Cash", "#CFCFCB"),
 }
-PAGES = ["Overview", "Investment Approach", "Performance", "Fund Insights", "Crisis Analysis", "Monte Carlo",
-         "Trade History", "Team Overview"]
+PAGES = ["Overview", "Scenarios", "Investment Approach", "Performance", "Fund Insights", "Crisis Analysis",
+         "Monte Carlo", "Trade History", "Team Overview"]
 LABELS = {"Team Overview": "Team"}
 
 
@@ -52,6 +53,7 @@ def html(value):
 def set_role(role):
     st.session_state.portal_role = role
     st.session_state.portal_page = "Overview"
+    st.session_state.pop("scenario_assumptions", None)
 
 
 def styles():
@@ -90,12 +92,12 @@ def landing():
     investor, manager = st.columns(2, gap="medium")
     with investor, st.container(key="login_investor"):
         html('<div class="mono">For investors</div><h3 style="font-weight:400;margin:.5rem 0">'
-             'Performance, holdings, trades and team.</h3>')
+             'Explore performance and test your own assumptions.</h3>')
         st.button("Log in as investor", key="enter_investor", type="primary", width="stretch",
                   on_click=set_role, args=("Investor",))
     with manager, st.container(key="login_manager"):
         html('<div class="mono">For investment managers</div><h3 style="font-weight:400;margin:.5rem 0">'
-             'Everything, plus adjustable assumptions.</h3>')
+             'Compare scenarios and review monthly trades.</h3>')
         st.button("Log in as manager", key="enter_manager", width="stretch",
                   on_click=set_role, args=("Investment Manager",))
     st.caption("Demo access: one click, no password.")
@@ -103,23 +105,19 @@ def landing():
 
 
 # --- shell --------------------------------------------------------------------
+def base_assumptions(m):
+    return {"core": m.CORE_WEIGHT, "ma": m.MA_MONTHS, "vol": m.VOL_MONTHS, "cost": m.COST_BPS}
+
+
 def shell(m, role):
-    """Sidebar: brand, navigation, manager assumptions, log out."""
-    params = {"ma": m.MA_MONTHS, "core": m.CORE_WEIGHT, "cost": m.COST_BPS}
+    params = st.session_state.get("scenario_assumptions", base_assumptions(m))
     with st.sidebar:
         brand()
         html(f'<span class="role">{escape(role)}</span>')
         page = st.radio("Navigation", PAGES, key="portal_page", label_visibility="collapsed",
                         format_func=lambda p: LABELS.get(p, p))
-        if role == "Investment Manager":
-            st.divider()
-            html('<div class="mono">Assumptions</div>')
-            params["ma"] = st.slider("Moving average (months)", 3, 12, m.MA_MONTHS, key="manager_ma")
-            params["core"] = st.slider("Core weight in AGG", 0.0, 1.0, m.CORE_WEIGHT, .05, key="manager_core")
-            params["cost"] = st.slider("Cost (bps per turnover)", 0, 50, m.COST_BPS, key="manager_cost")
-            if (params["ma"], params["core"], params["cost"]) != (m.MA_MONTHS, m.CORE_WEIGHT, m.COST_BPS):
-                st.caption("Scenario: differs from the base strategy.")
         st.divider()
+        scenario_note(m, params)
         st.button("Log out", key="logout", on_click=set_role, args=(None,), width="stretch")
     return page, params
 
@@ -133,10 +131,11 @@ def load_data(_model):
 def backtest(m, params):
     """(prices, rf, results, rf_bt, detail) for the scenario, or None after showing the error."""
     try:
-        with st.spinner("Loading market data…"):
+        with st.spinner("Running historical backtest…"):
             prices, rf = load_data(m)
-            results, rf_bt, _, detail = m.run_all(prices, rf, params["core"], params["ma"],
-                                                  params["cost"])
+            results, rf_bt, _, detail = m.run_all(prices, rf, core_weight=params["core"],
+                                                  ma_months=params["ma"], cost_bps=params["cost"],
+                                                  vol_months=params["vol"])
     except (ValueError, KeyError, OSError) as exc:
         st.error(f"Data or calculation check failed: {exc}")
         if st.button("Retry"):
@@ -160,10 +159,37 @@ def investment_input(key):
                            step=10_000.0, key=key, on_change=remember)
 
 
+def assumptions_text(params):
+    return (f"{params['core']:.0%} AGG core · {params['ma']}-month trend · "
+            f"{params['vol']}-month sizing · {params['cost']} bps costs")
+
+
 def scenario_note(m, params):
-    changed = (params["core"], params["ma"], params["cost"]) != (m.CORE_WEIGHT, m.MA_MONTHS, m.COST_BPS)
-    st.caption(f"{'Manager scenario' if changed else 'Base strategy'} · {params['core']:.0%} AGG core · "
-               f"{params['ma']}-month trend · {params['cost']} bps costs · historical model, USD")
+    label = "Base strategy" if params == base_assumptions(m) else "Your scenario"
+    st.caption(f"{label} · {assumptions_text(params)}")
+
+
+def set_assumptions(params):
+    st.session_state.scenario_assumptions = params
+    st.session_state.assumption_preset = None
+    st.session_state.assumption_core = round(100 * params["core"])
+    for name in ("ma", "vol", "cost"):
+        st.session_state[f"assumption_{name}"] = params[name]
+
+
+def apply_assumption_preset(presets):
+    selected = st.session_state.assumption_preset
+    if selected is not None:
+        set_assumptions(presets[selected])
+
+
+def read_assumptions():
+    st.session_state.scenario_assumptions = {
+        "core": st.session_state.assumption_core / 100,
+        "ma": st.session_state.assumption_ma,
+        "vol": st.session_state.assumption_vol,
+        "cost": st.session_state.assumption_cost,
+    }
 
 
 def line_chart(data, ylabel, percent=False, colors=None, invert=False):
@@ -188,9 +214,41 @@ def line_chart(data, ylabel, percent=False, colors=None, invert=False):
         plt.close(fig)
 
 
+def interactive_path(data, title, ylabel, fmt, colors, *, hover_key, zoom=None, reverse=False):
+    frame = data.rename_axis("Month").reset_index()
+    portfolios = list(data.columns)
+    scale = alt.Scale(domain=zoom) if zoom is not None else alt.Scale()
+    base = alt.Chart(frame).encode(x=alt.X("Month:T", title=None, scale=scale,
+                                           axis=alt.Axis(format="%b %Y", labelOverlap="greedy")))
+    lines = base.transform_fold(portfolios, as_=["Portfolio", "Value"]).mark_line(
+        clip=True, strokeWidth=2
+    ).encode(
+        y=alt.Y("Value:Q", title=ylabel, axis=alt.Axis(format=fmt),
+                scale=alt.Scale(zero=reverse, reverse=reverse)),
+        color=alt.Color("Portfolio:N", scale=alt.Scale(domain=portfolios, range=colors),
+                        legend=alt.Legend(title=None, orient="top")),
+        strokeDash=alt.StrokeDash("Portfolio:N", scale=alt.Scale(domain=portfolios,
+                                 range=[[1, 0], [7, 4], [2, 3]][:len(portfolios)]), legend=None),
+    )
+    nearest = alt.selection_point(name=hover_key, nearest=True, fields=["Month"],
+                                  on="pointerover", clear="pointerout", empty=False)
+    tooltip = [alt.Tooltip("Month:T", title="Month", format="%b %Y")]
+    tooltip += [alt.Tooltip(field=name, type="quantitative", title=name, format=fmt) for name in portfolios]
+    guide = base.mark_rule(clip=True, color="#777772").encode(
+        opacity=alt.when(nearest).then(alt.value(.65)).otherwise(alt.value(0)), tooltip=tooltip
+    ).add_params(nearest)
+    return (lines + guide).properties(title=title, height=225, width="container")
+
+
 # --- overview -----------------------------------------------------------------
 def overview(m, params):
     heading("Portfolio overview", "Your portfolio,", "at a glance.")
+    with st.container(key="panel_scenario_entry"):
+        summary, action = st.columns([3, 2], vertical_alignment="center")
+        summary.markdown("**How do your assumptions change the outcome?**")
+        summary.caption("Compare your settings with the base strategy and the 40/60 benchmark.")
+        action.button("Explore scenarios", key="open_scenarios", type="primary", width="stretch",
+                      on_click=st.session_state.update, args=({"portal_page": "Scenarios"},))
     data = backtest(m, params)
     if data is None:
         return
@@ -234,7 +292,7 @@ def overview(m, params):
                ("02", f"{params['ma']}-month trend filter",
                 "SPY, GLD and DBC are held only above their moving average. Otherwise: T-bills."),
                ("03", "Risk-balanced satellite",
-                "Calmer assets get a larger share (inverse 12-month volatility).")], cols=1)
+                f"Calmer assets get a larger share (inverse {params['vol']}-month volatility).")], cols=1)
 
 
 def allocation_rows(latest, signals=None):
@@ -255,6 +313,69 @@ def allocation_rows(latest, signals=None):
     return f'<div class="rows">{"".join(rows)}</div>'
 
 
+# --- scenario comparison ------------------------------------------------------
+def scenarios_page(m, params):
+    heading("Scenario comparison", "Test your assumptions.")
+    defaults = base_assumptions(m)
+    if "assumption_core" not in st.session_state:
+        set_assumptions(params)
+
+    with st.container(key="panel_scenario_controls"):
+        st.subheader("Portfolio assumptions")
+        presets = {"80% bond core": defaults | {"core": .80},
+                   "6-month trend": defaults | {"ma": 6},
+                   "30 bps costs": defaults | {"cost": 30}}
+        picker, reset = st.columns([2, 1], vertical_alignment="bottom")
+        picker.selectbox("Try a preset", list(presets), index=None, placeholder="Choose a preset",
+                         key="assumption_preset", on_change=apply_assumption_preset, args=(presets,),
+                         help="Each preset changes one assumption from the base strategy.")
+        reset.button("Reset to base", key="preset_base", on_click=set_assumptions,
+                     args=(defaults,), width="stretch")
+        left, right = st.columns(2, gap="large")
+        left.slider("Bond core in AGG (%)", 0, 100, step=5, key="assumption_core", on_change=read_assumptions,
+                    help="The remaining allocation is available for equities, gold, commodities and the cash proxy.")
+        right.slider("Trend window (months)", 3, 12, key="assumption_ma", on_change=read_assumptions,
+                     help="A satellite is held when its price exceeds this moving average. Shorter windows respond faster.")
+        left.slider("Volatility lookback (months)", 3, m.VOL_MONTHS, key="assumption_vol", on_change=read_assumptions,
+                    help="Used to size the satellite positions. A shorter window reacts faster to changing volatility. "
+                         "The 12-month limit keeps the original backtest start date for every scenario.")
+        right.slider("Trading cost (bps)", 0, 50, key="assumption_cost", on_change=read_assumptions,
+                     help="Cost for each dollar bought or sold. 10 basis points equal 0.10% of traded value.")
+        scenario_note(m, params)
+
+    active = backtest(m, params)
+    if active is None:
+        return
+    base = active if params == defaults else backtest(m, defaults)
+    if base is None:
+        return
+    results, cash = active[2:4]
+    comparison = pd.DataFrame({"Base strategy": base[2]["Strategy"], "Your scenario": results["Strategy"],
+                               m.BENCHMARK: results[m.BENCHMARK]})
+    with st.container(key="panel_scenario_results"):
+        left, right = st.columns([3, 2], vertical_alignment="center")
+        left.subheader("Compare outcomes")
+        left.caption(f"{results.index[0]:%b %Y} – {results.index[-1]:%b %Y} · Monthly net returns")
+        with right:
+            capital = investment_input("scenario_capital")
+        wealth = m.cumulative(comparison) * capital
+        percent_rows = ["CAGR", "Max drawdown", "Volatility"]
+        metrics = m.performance_table(comparison, cash)[percent_rows].copy()
+        metrics["Ending value"] = wealth.iloc[-1]
+        metrics["Trading cost (bps)"] = [defaults["cost"], params["cost"], params["cost"]]
+        shown = metrics.T.rename_axis("Measure").style.format("{:.2%}", subset=pd.IndexSlice[percent_rows, :])
+        shown = shown.format("${:,.0f}", subset=pd.IndexSlice[["Ending value"], :])
+        shown = shown.format("{:.0f}", subset=pd.IndexSlice[["Trading cost (bps)"], :])
+        st.dataframe(shown, width="stretch")
+        st.caption("The base strategy uses the notebook defaults. The monthly rebalanced 40/60 benchmark "
+                   "uses the trading cost selected for your scenario.")
+        if params == defaults:
+            st.caption("Your settings match the base strategy. Change a slider or choose a preset to see the difference.")
+        st.altair_chart(interactive_path(wealth, "Growth of your initial investment", "USD", "$,.0f",
+                                        ["#68707C", ACCENT, "#0A0A0A"], hover_key="scenario_month"),
+                        width="stretch", theme=None, key="scenario_wealth")
+
+
 # --- performance --------------------------------------------------------------
 def performance(m, params):
     heading("Performance", "The evidence,", "net of costs.")
@@ -263,6 +384,14 @@ def performance(m, params):
         return
     prices, _, results, rf_bt, detail = data
     scenario_note(m, params)
+    all_months = results.index.to_list()
+    first, last = st.select_slider("Return months", options=all_months, value=(all_months[0], all_months[-1]),
+                                   format_func=lambda month: f"{month:%b %Y}", key="performance_period")
+    if first == last:
+        st.info("Select at least two return months to compare performance.")
+        return
+    results = results.loc[first:last]
+    rf_bt = rf_bt.loc[first:last]
     table = m.performance_table(results, rf_bt)
     pct = ["Ann. return", "CAGR", "Volatility", "Alpha (ann.)", "Tracking error", "Max drawdown"]
     shown = table.T.astype(object)
@@ -274,13 +403,32 @@ def performance(m, params):
         st.dataframe(shown.rename_axis("Measure"), width="stretch")
         st.caption("Volatility = √12 × std. Sharpe uses excess returns over T-bills. Alpha and beta vs "
                    "40/60 SPY/AGG on excess returns; beta not annualised. Drawdown shown as a positive loss.")
-    with st.container(key="panel_drawdown"):
-        html('<div class="mono">Loss from previous high</div>')
-        line_chart(m.drawdowns(results), "Loss from peak", percent=True, invert=True)
+    with st.container(key="panel_performance_paths"):
+        st.subheader("Growth and drawdown")
+        st.caption("Both portfolios start at USD 100 for the selected period. Drawdowns use the highs reached "
+                   "during that period. Hover for monthly values, or drag across the timeline to zoom both charts. "
+                   "Double-click the timeline to reset the zoom.")
+        wealth = m.cumulative(results) * 100
+        drawdowns = m.drawdowns(results).reindex(wealth.index, fill_value=0)
+        zoom = alt.selection_interval(name="linked_dates", encodings=["x"])
+        colors = [SERIES["Strategy"], SERIES[m.BENCHMARK]]
+        growth = interactive_path(wealth, "Portfolio value", "USD", "$,.0f", colors,
+                                  hover_key="growth_month", zoom=zoom)
+        loss = interactive_path(drawdowns, "Loss from peak", "Drawdown", ".1%", colors,
+                                hover_key="drawdown_month", zoom=zoom, reverse=True)
+        timeline = alt.Chart(wealth.rename_axis("Month").reset_index()).mark_area(
+            color="#68707C", opacity=.32, tooltip=False
+        ).encode(
+            x=alt.X("Month:T", title="Drag to zoom both charts", axis=alt.Axis(format="%Y", labelOverlap="greedy")),
+            y=alt.Y("Strategy:Q", axis=None),
+        ).properties(height=45, width="container").add_params(zoom)
+        chart = alt.vconcat(growth, loss, timeline, spacing=12).resolve_scale(x="independent", y="independent")
+        with st.container(key="performance_chart_frame"):
+            st.altair_chart(chart, theme=None, width="stretch", key="performance_paths")
     calendar_section(results)
     with st.container(key="panel_allocation"):
         html('<div class="mono">Allocation history</div>')
-        positions = holdings(detail)
+        positions = holdings(detail.loc[first:last])
         fig, ax = plt.subplots(figsize=(11, 3.6))
         positions.plot.area(ax=ax, ylim=(0, 1), linewidth=0,
                             color=[ASSETS[c][2] for c in positions.columns])
@@ -293,12 +441,13 @@ def performance(m, params):
         plt.close(fig)
     with st.container(key="panel_costs"):
         html('<div class="mono">Before and after transaction costs</div>')
-        gross_net = detail[["gross", "net"]].rename(columns={"gross": "Strategy gross", "net": "Strategy"})
+        gross_net = detail.loc[first:last, ["gross", "net"]].rename(columns={"gross": "Strategy gross", "net": "Strategy"})
         line_chart(m.cumulative(gross_net), "Value of USD 1", colors=["#A1A1AA", ACCENT])
-        st.caption(f"Average monthly turnover after the first purchase: {detail['turnover'].iloc[1:].mean():.2%}.")
+        turnover = detail["turnover"].iloc[1:].loc[first:last]
+        st.caption(f"Average monthly turnover in the selected period, excluding the opening purchase: {turnover.mean():.2%}.")
     with st.expander("Data and method"):
         st.write(f"Monthly prices: {len(prices)} ({prices.index[0]:%b %Y} – {prices.index[-1]:%b %Y}) · "
-                 f"backtest months: {len(results)}")
+                 f"selected return months: {len(results)} of {len(all_months)}")
         st.caption("Yahoo Finance adjusted closes, converted to month-end. Cash = previous ^IRX yield / 100 / 12 "
                    "(approximation). Signal-close execution is optimistic. Taxes and market impact are not modelled.")
     st.download_button("Download monthly returns", results.to_csv().encode("utf-8"),
@@ -327,7 +476,7 @@ def approach_page(m, params):
         ("The anchor", "Keep a fixed bond core",
          f"{core:.0%} is allocated to AGG at each monthly rebalance. Bonds remain invested even when satellite trends turn off."),
         ("The balance", "Size the satellite by volatility",
-         f"The {satellite:.0%} satellite budget is shared across SPY, GLD and DBC using inverse trailing {m.VOL_MONTHS}-month volatility. Lower volatility receives a larger share."),
+         f"The {satellite:.0%} satellite budget is shared across SPY, GLD and DBC using inverse trailing {params['vol']}-month volatility. Lower volatility receives a larger share."),
         ("The filter", "Follow the monthly trend",
          f"Each satellite is held only when its month-end adjusted price exceeds its {params['ma']}-month simple moving average. Its inactive share moves to the cash proxy."),
         ("The discipline", "Review once a month",
@@ -697,7 +846,7 @@ def monte_carlo_page(m, params):
     ])
     with st.expander("See the inputs, formulas and course connection"):
         st.write(f"**Calibration:** {results.index[0]:%b %Y}–{results.index[-1]:%b %Y}, "
-                 f"{len(results)} common monthly observations. Manager changes in the sidebar "
+                 f"{len(results)} common monthly observations. Changes on the Scenarios page "
                  "rerun the backtest and update these inputs.")
         st.dataframe(simulation["calibration"].style.format("{:.2%}"), width="stretch")
         st.caption("Annualised mean = monthly arithmetic mean × 12; annualised volatility = monthly "
@@ -741,6 +890,10 @@ def monte_carlo_page(m, params):
     report["Sample end"] = results.index[-1].date().isoformat()
     report["Return model"] = "Normal monthly net returns; independent months; fixed parameters"
     report["Observations"] = len(results)
+    report["AGG core weight"] = params["core"]
+    report["Trend months"] = params["ma"]
+    report["Volatility months"] = params["vol"]
+    report["Trading cost bps"] = params["cost"]
     bands = pd.concat(simulation["bands"], names=["Portfolio", "Month"])
     left, right = st.columns(2)
     left.download_button("Download results and assumptions", report.to_csv().encode("utf-8"),
@@ -759,9 +912,9 @@ def activity_table(data, columns, formats=None):
 
 def trade_page(m, params):
     heading("Trade history", "Every rebalance,", "month by month.")
-    ma_months, core_weight, cost_bps = params["ma"], params["core"], params["cost"]
-    st.caption(f"Model trades, not broker orders · {core_weight:.0%} AGG core · {ma_months}-month trend · "
-               f"{cost_bps} bps costs · signal at month-end, return in the following month.")
+    ma_months, vol_months = params["ma"], params["vol"]
+    scenario_note(m, params)
+    st.caption("Model trades based on month-end signals, with returns in the following month.")
     data = backtest(m, params)
     if data is None:
         return
@@ -770,7 +923,7 @@ def trade_page(m, params):
     left, right = st.columns([1, 2])
     with left:
         capital = investment_input("history_capital")
-    months, decisions = rebalance_history(m, prices, detail, ma_months, capital)
+    months, decisions = rebalance_history(m, prices, detail, ma_months, capital, vol_months=vol_months)
     first, last = months.signal_date.iloc[0].date(), months.signal_date.iloc[-1].date()
     dates = right.date_input("Signal dates", value=(first, last), min_value=first,
                              max_value=last, key="history_dates")
@@ -822,7 +975,7 @@ def trade_page(m, params):
         satellites = allocation.loc[allocation.asset.isin(m.SATELLITE)]
         activity_table(satellites, {
             "asset": "Asset", "adjusted_close": "Adjusted close · USD",
-            "moving_average": f"{ma_months}-month SMA · USD", "annual_volatility": "12-month volatility",
+            "moving_average": f"{ma_months}-month SMA · USD", "annual_volatility": f"{vol_months}-month volatility",
             "satellite_budget": "Share before trend filter", "status": "Trend status",
         }, {"adjusted_close": "{:,.2f}", "moving_average": "{:,.2f}",
             "annual_volatility": "{:.2%}", "satellite_budget": "{:.2%}"})
@@ -886,6 +1039,8 @@ def render_app(model):
     page, params = shell(model, role)
     if page == "Overview":
         overview(model, params)
+    elif page == "Scenarios":
+        scenarios_page(model, params)
     elif page == "Investment Approach":
         approach_page(model, params)
     elif page == "Performance":

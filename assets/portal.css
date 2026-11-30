@@ -45,6 +45,8 @@
   transition:transform .35s cubic-bezier(.2,.7,.2,1),box-shadow .35s}
 [class*="st-key-login_"]:hover{transform:translateY(-3px);box-shadow:0 18px 40px -22px rgba(0,0,0,.28)}
 [class*="st-key-panel"]{background:#fff;border:1px solid var(--line);border-radius:10px;padding:1.1rem 1.25rem}
+/* Streamlit sizes concatenated plot areas before Vega adds the shared left margin. */
+.st-key-performance_chart_frame{padding-inline-end:3.75rem}
 
 /* buttons */
 .stButton button,.stDownloadButton button{font-family:var(--mono);text-transform:uppercase;font-size:.74rem;
