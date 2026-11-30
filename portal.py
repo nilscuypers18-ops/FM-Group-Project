@@ -90,12 +90,12 @@ def landing():
       <p class="lead d1">60% bonds for stability. 40% in equities, gold and commodities,
       held only while their trend is up. Rebalanced monthly.</p></div><div class="gap"></div>''')
     investor, manager = st.columns(2, gap="medium")
-    with investor, st.container(key="login_investor"):
+    with investor, st.container(key="login_investor", height="stretch", vertical_alignment="distribute"):
         html('<div class="mono">For investors</div><h3 style="font-weight:400;margin:.5rem 0">'
              'Explore performance and test your own assumptions.</h3>')
         st.button("Log in as investor", key="enter_investor", type="primary", width="stretch",
                   on_click=set_role, args=("Investor",))
-    with manager, st.container(key="login_manager"):
+    with manager, st.container(key="login_manager", height="stretch", vertical_alignment="distribute"):
         html('<div class="mono">For investment managers</div><h3 style="font-weight:400;margin:.5rem 0">'
              'Compare scenarios and review monthly trades.</h3>')
         st.button("Log in as manager", key="enter_manager", width="stretch",
