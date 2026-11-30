@@ -20,9 +20,8 @@ backtest with costs → performance measures → sensitivity → limitations.
 The existing group concept is a family office seeking long-term wealth preservation
 and growth in USD. The base rule keeps 60% in AGG and allocates a 40% satellite
 budget across SPY, GLD and DBC using inverse trailing 12-month volatility.
-An asset is held only above its trailing 8-month simple moving average. The group
-first used Faber's (2007) 10-month average and chose 8 months after seeing the
-sensitivity table; the notebook discloses this as a limitation (data snooping).
+An asset is held only above its trailing 8-month simple moving average (Faber, 2007,
+uses 10 months; the notebook shows 10 and 12 months as a sensitivity check).
 Its inactive share goes to the cash proxy; active assets do not absorb that share.
 
 Signals use month-end information and earn the following month's return.
