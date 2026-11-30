@@ -28,12 +28,14 @@ TEAM = [
 ]
 ROOT = Path(__file__).resolve().parent
 ACCENT = "#F26B3A"
-SERIES = {"Strategy": ACCENT, "Fixed-weight benchmark": "#0A0A0A"}
+BENCH = "#77777A"  # the benchmark is context, so it stays neutral; the accent belongs to the strategy
+UP, DOWN = "#2F7D57", "#B8473B"  # status hues fitted to the ink/orange palette
+SERIES = {"Strategy": ACCENT, "Fixed-weight benchmark": BENCH}
 ASSETS = {  # ticker -> name, role, colour
     "AGG": ("US Aggregate Bonds", "Core", "#3F3F46"),
     "SPY": ("S&P 500", "Satellite", ACCENT),
     "GLD": ("Gold", "Satellite", "#D9A93A"),
-    "DBC": ("Commodities", "Satellite", "#8C9BF5"),
+    "DBC": ("Commodities", "Satellite", "#5B7A99"),
     "TBILL": ("3M US T-Bills", "Cash", "#CFCFCB"),
 }
 PAGES = ["Overview", "Scenarios", "Investment Approach", "Performance", "Fund Insights", "Crisis Analysis",
@@ -57,42 +59,47 @@ def styles():
 
 def brand():
     html('<div class="brand"><span class="brand-mark">T</span>'
-         '<span>T Capital<small>Investment management</small></span></div>')
+         '<span>T Capital<small>Core–satellite model portfolio</small></span></div>')
 
 
 def footer():
-    html('<div class="foot"><span>T Capital · 2270 Financial Modeling</span>'
-         '<span>Historical backtest · not investment advice</span></div>')
+    html('<div class="foot"><span>T Capital, group T, 2270 Financial Modeling, Nova SBE</span>'
+         '<span>Historical backtest, not investment advice</span></div>')
 
 
-def heading(eyebrow, title, grey=""):
-    grey_html = f" <span>{escape(grey)}</span>" if grey else ""
-    html(f'<div class="rise"><span class="eyebrow">{escape(eyebrow)}</span>'
-         f'<h1 class="display">{escape(title)}{grey_html}</h1></div><div class="gap sm"></div>')
+def heading(title, lead=""):
+    lead_html = f'<p class="lead">{escape(lead)}</p>' if lead else ""
+    html(f'<div><h1 class="page-title">{escape(title)}</h1>{lead_html}</div><div class="gap sm"></div>')
+
+
+def split_bar(core):
+    """The core/satellite split: ink for the bond core, orange for the satellite."""
+    return f'<div class="split" role="img" aria-label="{core:.0%} core, {1 - core:.0%} satellite">' \
+           f'<span style="width:{core:.2%}"></span></div>'
 
 
 def cards(items, cols=3):
-    body = "".join(f'<div class="card"><div class="num">{escape(n)}</div><h4>{escape(t)}</h4>'
-                   f'<p>{escape(p)}</p></div>' for n, t, p in items)
+    body = "".join(f'<div class="card"><h4>{escape(t)}</h4><p>{escape(p)}</p></div>' for t, p in items)
     html(f'<div class="grid" style="--cols:{cols}">{body}</div>')
 
 
 # --- landing ------------------------------------------------------------------
 def landing():
     brand()
-    html('''<div class="gap"></div><div class="rise"><span class="eyebrow">Core–satellite · Trend following · USD</span>
-      <h1 class="display">A clear perspective. <span>A longer horizon.</span></h1>
-      <p class="lead d1">60% bonds for stability. 40% in equities, gold and commodities,
-      held only while their trend is up. Rebalanced monthly.</p></div><div class="gap"></div>''')
+    html('''<div class="gap"></div><div>
+      <h1 class="display">A bond core that stays invested, and a satellite that steps aside when trends turn.</h1>
+      <p class="lead">60% in US aggregate bonds. 40% across US equities, gold and commodities, each held
+      only while its price is above its 8-month average; otherwise that share earns the T-bill rate.
+      Rebalanced at every month-end.</p></div><div class="gap"></div>''')
     investor, manager = st.columns(2, gap="medium")
     with investor, st.container(key="login_investor", height="stretch", vertical_alignment="distribute"):
-        html('<div class="mono">For investors</div><h3 style="font-weight:400;margin:.5rem 0">'
-             'Explore performance and test your own assumptions.</h3>')
+        html('<div class="label">Investor</div><h3 style="font-weight:400;margin:.5rem 0">'
+             'See what the portfolio returned and test your own assumptions.</h3>')
         st.button("Log in as investor", key="enter_investor", type="primary", width="stretch",
                   on_click=set_role, args=("Investor",))
     with manager, st.container(key="login_manager", height="stretch", vertical_alignment="distribute"):
-        html('<div class="mono">For investment managers</div><h3 style="font-weight:400;margin:.5rem 0">'
-             'Compare scenarios and review monthly trades.</h3>')
+        html('<div class="label">Investment manager</div><h3 style="font-weight:400;margin:.5rem 0">'
+             'Compare scenarios and review every monthly trade.</h3>')
         st.button("Log in as manager", key="enter_manager", width="stretch",
                   on_click=set_role, args=("Investment Manager",))
     st.caption("Demo access: one click, no password.")
@@ -108,11 +115,13 @@ def shell(m, role):
     params = st.session_state.get("scenario_assumptions", base_assumptions(m))
     with st.sidebar:
         brand()
-        html(f'<span class="role">{escape(role)}</span>')
+        html(f'<div class="role">Signed in as {escape(role.lower())}</div>')
         page = st.radio("Navigation", PAGES, key="portal_page", label_visibility="collapsed",
                         format_func=lambda p: LABELS.get(p, p))
-        st.divider()
-        scenario_note(m, params)
+        core = params["core"]
+        label = "Base strategy" if params == base_assumptions(m) else "Your scenario"
+        html(f'<div class="scenario"><b>{label}</b>{split_bar(core)}</div>')
+        st.caption(assumptions_text(params))
         st.button("Log out", key="logout", on_click=set_role, args=(None,), width="stretch")
     return page, params
 
@@ -155,13 +164,19 @@ def investment_input(key):
 
 
 def assumptions_text(params):
-    return (f"{params['core']:.0%} AGG core · {params['ma']}-month trend · "
-            f"{params['vol']}-month sizing · {params['cost']} bps costs")
+    return (f"{params['core']:.0%} AGG core, {params['ma']}-month trend, "
+            f"{params['vol']}-month sizing, {params['cost']} bps costs")
 
 
 def scenario_note(m, params):
     label = "Base strategy" if params == base_assumptions(m) else "Your scenario"
-    st.caption(f"{label} · {assumptions_text(params)}")
+    st.caption(f"{label}: {assumptions_text(params)}")
+
+
+def page_scenario_note(m, params):
+    """On content pages, only flag the assumptions when they differ from the base strategy."""
+    if params != base_assumptions(m):
+        st.caption(f"Showing your scenario: {assumptions_text(params)}. Reset it on the Scenarios page.")
 
 
 def set_assumptions(params):
@@ -192,7 +207,7 @@ def line_chart(data, ylabel, percent=False, colors=None, invert=False):
         data = data.to_frame()
     colors = colors or [SERIES.get(c, "#6B6B6B") for c in data.columns]
     fmt = ".1%" if percent else ",.2f"
-    if ylabel == "Portfolio value · USD":
+    if ylabel == "Portfolio value (USD)":
         fmt = "$,.0f"
     chart = interactive_path(data, None, ylabel, fmt, colors,
                              hover_key="month_hover", reverse=invert)
@@ -234,9 +249,6 @@ def interactive_path(data, title, ylabel, fmt, colors, *, hover_key, zoom=None, 
                 scale=alt.Scale(zero=reverse, reverse=reverse)),
         color=alt.Color("Portfolio:N", scale=alt.Scale(domain=portfolios, range=colors),
                         legend=alt.Legend(title=None)),
-        strokeDash=alt.StrokeDash("Portfolio:N", scale=alt.Scale(domain=portfolios,
-                                 range=[[7, 4] if name == "Fixed-weight benchmark" else [1, 0]
-                                        for name in portfolios]), legend=None),
     )
     nearest = alt.selection_point(name=hover_key, nearest=True, fields=["Month"],
                                   on="pointerover, click", clear="pointerout", empty=False)
@@ -251,18 +263,20 @@ def interactive_path(data, title, ylabel, fmt, colors, *, hover_key, zoom=None, 
 
 # --- overview -----------------------------------------------------------------
 def overview(m, params):
-    heading("Portfolio overview", "Your portfolio,", "at a glance.")
-    with st.container(key="panel_scenario_entry"):
-        summary, action = st.columns([3, 2], vertical_alignment="center")
-        summary.markdown("**How do your assumptions change the outcome?**")
-        summary.caption("Compare your settings with the base strategy and the fixed-weight benchmark.")
-        action.button("Explore scenarios", key="open_scenarios", type="primary", width="stretch",
-                      on_click=st.session_state.update, args=({"portal_page": "Scenarios"},))
     data = backtest(m, params)
     if data is None:
+        heading("Overview")
         return
     prices, _, results, rf_bt, detail = data
-    scenario_note(m, params)
+    # The page opens with the answer. It follows the amount typed below, so it is the client's own number.
+    capital = st.session_state.get("investment_capital", 100_000.0)
+    growth = m.cumulative(results).iloc[-1]
+    html(f'<div class="answer"><h1 class="display">From {results.index[0]:%B %Y} to {results.index[-1]:%B %Y}, '
+         f'${capital:,.0f} became <strong>${capital * growth["Strategy"]:,.0f}</strong>.</h1>'
+         f'<p class="lead">The fixed-weight benchmark, holding the same four ETFs, reached '
+         f'${capital * growth[m.BENCHMARK]:,.0f}. Both are net of model trading costs, before fees and taxes.</p>'
+         f'</div><div class="gap sm"></div>')
+    page_scenario_note(m, params)
     table = m.performance_table(results, rf_bt)
     s, b = table.loc["Strategy"], table.loc[m.BENCHMARK]
     c1, c2, c3 = st.columns(3)
@@ -273,17 +287,17 @@ def overview(m, params):
               f"{(s['Max drawdown'] - b['Max drawdown']) * 100:+.2f} pp vs benchmark", delta_color="inverse")
 
     with st.container(key="panel_growth"):
-        st.subheader("What would your investment have become?")
+        st.subheader("Growth of your investment")
         capital = investment_input("overview_capital")
         wealth = m.cumulative(results) * capital
+        gain = wealth['Strategy'].iloc[-1] - capital
         c1, c2, c3 = st.columns(3)
         c1.metric("Strategy ending value", f"${wealth['Strategy'].iloc[-1]:,.2f}",
-                  f"${wealth['Strategy'].iloc[-1] - capital:+,.2f} total gain / loss")
+                  f"{'-' if gain < 0 else '+'}${abs(gain):,.0f} vs amount invested")
         c2.metric("Benchmark ending value", f"${wealth[m.BENCHMARK].iloc[-1]:,.2f}")
-        c3.metric("Compound annual growth · CAGR", f"{s['CAGR']:.2%}",
+        c3.metric("Compound annual growth (CAGR)", f"{s['CAGR']:.2%}",
                   f"{(s['CAGR'] - b['CAGR']) * 100:+.2f} pp vs benchmark")
-        html(f'<div class="mono">{results.index[0]:%b %Y} – {results.index[-1]:%b %Y} · net of model costs</div>')
-        line_chart(wealth, "Portfolio value · USD")
+        line_chart(wealth, "Portfolio value (USD)")
         st.caption("Historical illustration with one initial investment, no deposits or withdrawals. "
                    "CAGR includes compounding; the annualised return above is 12 × the mean monthly return. "
                    "Taxes, management fees and inflation are excluded. This is not a forecast.")
@@ -296,36 +310,42 @@ def overview(m, params):
         (f"{params['ma']}-month trend filter", "SPY, GLD and DBC are held above their moving average. Inactive shares move to T-bills."),
         ("Risk-balanced satellite", f"Calmer assets receive a larger share, using inverse {params['vol']}-month volatility."),
     ]
-    rule_cards = "".join(f'<article class="card"><h4>{escape(title)}</h4><p>{escape(text)}</p></article>'
-                         for title, text in rules)
+    rule_rows = "".join(f'<div><h4>{escape(title)}</h4><p>{escape(text)}</p></div>' for title, text in rules)
     html(f'<div class="overview-details"><section class="allocation-panel">'
-         f'<div class="mono">Historical model allocation · {positions.index[-1]:%B %Y}</div>'
+         f'<div class="label">Model allocation for {positions.index[-1]:%B %Y}</div>'
          f'{allocation_rows(positions.iloc[-1], signals)}'
-         f'<p class="panel-caption">Target weights held for this return month · signal dated {signal_date:%d %b %Y}.</p>'
-         f'</section><div class="rules-stack">{rule_cards}</div></div>')
+         f'<p class="panel-caption">Target weights held for this return month, set from the signal '
+         f'on {signal_date:%d %b %Y}.</p>'
+         f'</section><section class="rules-panel">{rule_rows}</section></div>')
+    with st.container(key="panel_scenario_entry"):
+        summary, action = st.columns([3, 2], vertical_alignment="center")
+        summary.markdown("**What if the bond core were larger, or costs higher?**")
+        summary.caption("Change one assumption and compare the result with the base strategy and the benchmark.")
+        action.button("Open scenarios", key="open_scenarios", width="stretch",
+                      on_click=st.session_state.update, args=({"portal_page": "Scenarios"},))
 
 
 def allocation_rows(latest, signals=None):
     rows = []
-    for i, (ticker, (name, role, colour)) in enumerate(ASSETS.items()):
+    for ticker, (name, role, colour) in ASSETS.items():
         w = float(latest.get(ticker, 0.0))
         if role == "Satellite":
             active = bool(signals[ticker]) if signals is not None else w > 0
-            tag = '<span class="tag on">Trend on</span>' if active else '<span class="tag off">Trend off</span>'
+            tag = '<span class="trend on">Trend on</span>' if active else '<span class="trend off">Trend off</span>'
         else:
-            tag = f'<span class="tag neutral">{role}</span>'
+            tag = ""
         label = "CASH" if ticker == "TBILL" else ticker
         text = "#3A3A3A" if ticker == "TBILL" else "#fff"
         rows.append(f'<div class="row"><div class="badge" style="background:{colour};color:{text}">{label}</div>'
-                    f'<div class="main"><div class="name">{name}</div><div class="meta">{label} · {role}</div>'
-                    f'<div class="bar"><div style="width:{w:.1%};background:{colour};animation-delay:{.1 + i * .08:.2f}s">'
+                    f'<div class="main"><div class="name">{name}</div><div class="meta">{role}</div>'
+                    f'<div class="bar"><div style="width:{w:.1%};background:{colour}">'
                     f'</div></div></div><div class="right"><div class="w">{w:.1%}</div>{tag}</div></div>')
     return f'<div class="rows">{"".join(rows)}</div>'
 
 
 # --- scenario comparison ------------------------------------------------------
 def scenarios_page(m, params):
-    heading("Scenario comparison", "Test your assumptions.")
+    heading("Scenarios", "Change one assumption at a time and see what it does to the result.")
     defaults = base_assumptions(m)
     if "assumption_core" not in st.session_state:
         set_assumptions(params)
@@ -365,7 +385,7 @@ def scenarios_page(m, params):
     with st.container(key="panel_scenario_results"):
         left, right = st.columns([3, 2], vertical_alignment="center")
         left.subheader("Compare outcomes")
-        left.caption(f"{results.index[0]:%b %Y} – {results.index[-1]:%b %Y} · Monthly net returns")
+        left.caption(f"Monthly net returns, {results.index[0]:%b %Y} to {results.index[-1]:%b %Y}")
         with right:
             capital = investment_input("scenario_capital")
         wealth = m.cumulative(comparison) * capital
@@ -383,17 +403,17 @@ def scenarios_page(m, params):
             st.caption("Your settings match the base strategy. Change a slider or choose a preset to see the difference.")
         st.subheader("Growth of your initial investment")
         show_chart(interactive_path(wealth, None, "USD", "$,.0f",
-                                    ["#68707C", ACCENT, "#0A0A0A"], hover_key="scenario_month"), key="scenario_wealth")
+                                    ["#0A0A0A", ACCENT, BENCH], hover_key="scenario_month"), key="scenario_wealth")
 
 
 # --- performance --------------------------------------------------------------
 def performance(m, params):
-    heading("Performance", "The evidence,", "net of costs.")
+    heading("Performance", "Every figure is net of model trading costs, against the fixed-weight benchmark.")
     data = backtest(m, params)
     if data is None:
         return
     prices, _, results, rf_bt, detail = data
-    scenario_note(m, params)
+    page_scenario_note(m, params)
     all_months = results.index.to_list()
     first, last = st.select_slider("Return months", options=all_months, value=(all_months[0], all_months[-1]),
                                    format_func=lambda month: f"{month:%b %Y}", key="performance_period")
@@ -409,7 +429,7 @@ def performance(m, params):
         fmt = "{:.2%}" if row in pct else "{:.2f}"
         shown.loc[row] = ["–" if pd.isna(v) else fmt.format(v) for v in table[row]]
     with st.container(key="panel_measures"):
-        html(f'<div class="mono">Performance measures · {results.index[0]:%b %Y} – {results.index[-1]:%b %Y}</div>')
+        st.subheader(f"Measures, {results.index[0]:%b %Y} to {results.index[-1]:%b %Y}")
         st.dataframe(shown.rename_axis("Measure"), width="stretch")
         st.caption("Volatility = √12 × std. Sharpe uses excess returns over T-bills. Alpha and beta vs "
                    "the fixed-weight benchmark on excess returns; beta not annualised. Drawdown shown as a positive loss.")
@@ -427,7 +447,7 @@ def performance(m, params):
         loss = interactive_path(drawdowns, "Loss from peak", None, ".1%", colors,
                                 hover_key="drawdown_month", zoom=zoom, reverse=True)
         timeline = alt.Chart(wealth.rename_axis("Month").reset_index()).mark_area(
-            color="#68707C", opacity=.32, tooltip=False
+            color="#9A9A96", opacity=.3, tooltip=False
         ).encode(
             x=alt.X("Month:T", title=None, axis=alt.Axis(format="%Y", tickCount=4, labelOverlap="greedy")),
             y=alt.Y("Strategy:Q", axis=None),
@@ -437,7 +457,7 @@ def performance(m, params):
             show_chart(chart, key="performance_paths")
     calendar_section(results)
     with st.container(key="panel_allocation"):
-        html('<div class="mono">Allocation history</div>')
+        st.subheader("Allocation history")
         positions = holdings(detail.loc[first:last])
         allocation = positions.rename_axis("Month").reset_index().melt("Month", var_name="Asset", value_name="Weight")
         allocation["Stack order"] = allocation["Asset"].map({asset: i for i, asset in enumerate(positions.columns)})
@@ -451,14 +471,14 @@ def performance(m, params):
         ).properties(height=310)
         show_chart(chart)
     with st.container(key="panel_costs"):
-        html('<div class="mono">Before and after transaction costs</div>')
+        st.subheader("Before and after trading costs")
         gross_net = detail.loc[first:last, ["gross", "net"]].rename(columns={"gross": "Strategy gross", "net": "Strategy"})
-        line_chart(m.cumulative(gross_net), "Value of USD 1", colors=["#A1A1AA", ACCENT])
+        line_chart(m.cumulative(gross_net), "Value of USD 1", colors=[BENCH, ACCENT])
         turnover = detail["turnover"].iloc[1:].loc[first:last]
         st.caption(f"Average monthly turnover in the selected period, excluding the opening purchase: {turnover.mean():.2%}.")
     with st.expander("Data and method"):
-        st.write(f"Monthly prices: {len(prices)} ({prices.index[0]:%b %Y} – {prices.index[-1]:%b %Y}) · "
-                 f"selected return months: {len(results)} of {len(all_months)}")
+        st.write(f"{len(prices)} monthly prices ({prices.index[0]:%b %Y} to {prices.index[-1]:%b %Y}); "
+                 f"{len(results)} of {len(all_months)} return months selected.")
         st.caption("Yahoo Finance adjusted closes, converted to month-end. Cash = previous ^IRX yield / 100 / 12 "
                    "(approximation). Signal-close execution is optimistic. Taxes and market impact are not modelled.")
     st.download_button("Download monthly returns", results.to_csv().encode("utf-8"),
@@ -467,30 +487,28 @@ def performance(m, params):
 
 # --- investment approach ------------------------------------------------------
 def approach_page(m, params):
-    heading("Investment approach", "A steady core.", "A responsive satellite.")
-    scenario_note(m, params)
+    heading("Investment approach")
+    page_scenario_note(m, params)
     core, satellite = params["core"], 1 - params["core"]
     html(f'''<section class="approach-hero">
-      <div><span class="section-kicker">Our investment philosophy</span>
-        <h2>Preserve perspective.<br>Invest with discipline.</h2>
-        <p>A rules-based portfolio for a USD-based family office seeking long-term wealth
-        preservation and growth. A bond core anchors the allocation; a diversified satellite
-        responds to monthly market trends.</p></div>
-      <div class="allocation-split" aria-label="{core:.0%} bond core and {satellite:.0%} satellite">
-        <div><strong>{core:.0%}</strong><span>Bond core</span><small>US aggregate bonds · AGG</small></div>
-        <div class="satellite"><strong>{satellite:.0%}</strong><span>Adaptive satellite</span>
-        <small>Equities · Gold · Commodities</small></div>
-        <div class="split-track"><span style="width:{core:.2%}"></span></div>
+      <div><h2>For a USD family office that wants to keep its wealth first and grow it second.</h2>
+        <p>A rules-based portfolio. The bond core is held through every month; the satellite
+        holds equities, gold and commodities only while each one's trend is up.</p></div>
+      <div class="allocation-split">
+        <div><strong>{core:.0%}</strong><span>Bond core</span><small>US aggregate bonds (AGG)</small></div>
+        <div class="satellite"><strong>{satellite:.0%}</strong><span>Trend-filtered satellite</span>
+        <small>SPY, GLD and DBC</small></div>
+        {split_bar(core)}
       </div></section>''')
-    st.subheader("One portfolio. Four clear decisions.")
+    st.subheader("Four rules, applied at every month-end")
     cards([
-        ("The anchor", "Keep a fixed bond core",
+        ("Keep a fixed bond core",
          f"{core:.0%} is allocated to AGG at each monthly rebalance. Bonds remain invested even when satellite trends turn off."),
-        ("The balance", "Size the satellite by volatility",
+        ("Size the satellite by volatility",
          f"The {satellite:.0%} satellite budget is shared across SPY, GLD and DBC using inverse trailing {params['vol']}-month volatility. Lower volatility receives a larger share."),
-        ("The filter", "Follow the monthly trend",
+        ("Follow the monthly trend",
          f"Each satellite is held only when its month-end adjusted price exceeds its {params['ma']}-month simple moving average. Its inactive share moves to the cash proxy."),
-        ("The discipline", "Review once a month",
+        ("Review once a month",
          f"Month-end signals determine next month's holdings. Model costs of {params['cost']} bps are charged on buys plus sells, including drift corrections."),
     ], cols=2)
     st.subheader("The investment universe")
@@ -567,7 +585,7 @@ def calendar_section(results):
                               "['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'])[datum.value-1]")),
             y=alt.Y("Year:O", title=None, sort="ascending", axis=alt.Axis(labelLimit=45)),
             color=alt.condition("isValid(datum.Return)", alt.Color("Return:Q", scale=alt.Scale(
-                domain=[-limit, limit], scheme="redyellowgreen", domainMid=0),
+                domain=[-limit, 0, limit], range=[DOWN, "#F4F4F2", UP]),
                 legend=alt.Legend(title="Monthly return", format=".0%", orient="bottom",
                                   direction="horizontal", gradientLength=200)),
                 alt.value("#EDEDEA")),
@@ -588,26 +606,25 @@ def calendar_section(results):
 
 # --- fund insights ------------------------------------------------------------
 def insights_page(m, params):
-    heading("Fund insights", "Understand the portfolio.", "Beyond the headline return.")
-    scenario_note(m, params)
-    html('''<p class="lead">Explore the exposures behind the model, how they move together,
-      and how portfolio risk changes through time. Each chart answers a different investment question.</p>''')
+    heading("Fund insights", "What sits inside the portfolio, how the parts move together, "
+            "and how its risk changed over time.")
+    page_scenario_note(m, params)
     data = backtest(m, params)
     if data is None:
         return
     prices, _, results, _, detail = data
     cards([
-        ("Mandate", "Long-term wealth preservation & growth", "USD-based model portfolio with monthly rebalancing; no leverage or short positions."),
-        ("Comparison", "60% AGG / 13.3% each SPY, GLD, DBC", "The same assets at fixed weights, rebalanced monthly, measured over the same dates and with the same cost assumptions."),
-        ("Evidence", f"{len(results)} monthly observations", f"{results.index[0]:%b %Y} to {results.index[-1]:%b %Y}. Historical net returns; not a live fund track record."),
+        ("Long-term wealth preservation and growth", "USD-based model portfolio with monthly rebalancing; no leverage or short positions."),
+        ("Benchmark: 60% AGG, 13.3% each SPY, GLD, DBC", "The same assets at fixed weights, rebalanced monthly, measured over the same dates and with the same cost assumptions."),
+        (f"{len(results)} monthly observations", f"{results.index[0]:%b %Y} to {results.index[-1]:%b %Y}. Historical net returns; not a live fund track record."),
     ])
     with st.container(key="panel_assets"):
-        st.subheader("Different assets. Different paths.")
+        st.subheader("How each asset moved on its own")
         st.write("How did each underlying ETF develop over the backtest? All exposures start at 100 "
                  "at the month-end before the first portfolio return.")
         baseline = results.index[0] - pd.offsets.MonthEnd(1)
         sample = prices.loc[baseline:results.index[-1], m.ASSETS]
-        line_chart(sample.div(sample.iloc[0]) * 100, "Indexed adjusted price · start = 100",
+        line_chart(sample.div(sample.iloc[0]) * 100, "Indexed adjusted price (start = 100)",
                    colors=[ASSETS[c][2] for c in sample.columns])
         st.caption("Standalone adjusted-price histories, without the strategy's weights or transaction costs. "
                    "This chart explains the investment universe; it is not the fund's performance.")
@@ -622,8 +639,8 @@ def insights_page(m, params):
                                               axis=alt.Axis(labelAngle=0)),
                                        y=alt.Y("Asset:N", title=None, sort=m.ASSETS))
         squares = base.mark_rect(cornerRadius=3, stroke="white", strokeWidth=3).encode(
-            color=alt.Color("Correlation:Q", scale=alt.Scale(domain=[-1, 1], domainMid=0,
-                            scheme="redblue", reverse=True),
+            color=alt.Color("Correlation:Q", scale=alt.Scale(domain=[-1, 0, 1],
+                            range=["#3F5F80", "#F4F4F2", "#C2512A"]),
                             legend=alt.Legend(title="Correlation", orient="right", direction="vertical",
                                              gradientLength=alt.ExprRef(expr="height"), padding=0,
                                              titleOrient="right", titleAnchor="middle", titleAlign="center")),
@@ -649,7 +666,7 @@ def insights_page(m, params):
         positions = holdings(detail)
         exposure = pd.DataFrame({"Invested satellite": positions[m.SATELLITE].sum(axis=1),
                                  "Cash proxy": positions[m.TBILL]})
-        line_chart(exposure, "Share of total portfolio", percent=True, colors=[ACCENT, "#707078"])
+        line_chart(exposure, "Share of total portfolio", percent=True, colors=[ACCENT, BENCH])
         st.caption(f"Both lines together equal the {1 - params['core']:.0%} satellite budget. "
                    "These are monthly target weights used for returns, rather than intramonth holdings.")
     with st.expander("Model facts and limitations", expanded=False):
@@ -664,10 +681,9 @@ def insights_page(m, params):
 
 # --- historical crisis analysis ----------------------------------------------
 def crisis_page(m, params):
-    heading("Crisis analysis", "When markets fall,", "look closer.")
-    scenario_note(m, params)
-    html('''<p class="lead">Three historical stress periods. The same portfolio rules.
-      Explore losses, diversification and the path back to the starting value.</p>''')
+    heading("Crisis analysis", "Three equity sell-offs, the same portfolio rules: how much was lost, "
+            "and how long it took to get back.")
+    page_scenario_note(m, params)
     data = backtest(m, params)
     if data is None:
         return
@@ -702,7 +718,7 @@ def crisis_page(m, params):
                 recovery_text = f"{int(row['Months to recover'])} months"
             st.metric("From crisis low to starting value", recovery_text)
             if pd.notna(row["Recovery date"]) and row["Months to recover"] != 0:
-                st.caption(f"Crisis low: {row['Crisis low']:%b %Y} · recovery: {row['Recovery date']:%b %Y}")
+                st.caption(f"Low in {row['Crisis low']:%b %Y}, recovered in {row['Recovery date']:%b %Y}.")
             elif pd.isna(row["Months to recover"]):
                 st.caption(f"Below the pre-crisis starting value through {results.index[-1]:%b %Y}.")
     with st.container(key="panel_crisis_path"):
@@ -722,9 +738,9 @@ def crisis_page(m, params):
         shading = alt.Chart(pd.DataFrame({"Start": [path.index[0]], "End": [window.index[-1]]})).mark_rect(
             color=ACCENT, opacity=.06).encode(x="Start:T", x2="End:T")
         baseline = alt.Chart(pd.DataFrame({"Value": [1.0]})).mark_rule(
-            color="#A7A7A2", strokeDash=[4, 4]).encode(y="Value:Q")
+            color="#A7A7A2").encode(y="Value:Q")
         show_chart(shading + baseline + chart)
-        st.caption("Shading marks the crisis window and the horizontal dashed line marks the starting value of 1. "
+        st.caption("Shading marks the crisis window and the horizontal line marks the starting value of 1. "
                    "Recovery counts calendar months from each portfolio's "
                    "lowest value inside that window until it first regains its pre-crisis starting value. "
                    "It is not recovery to a later portfolio peak. The search uses all subsequent available returns.")
@@ -771,13 +787,11 @@ def simulation_chart(simulation, selected):
     medians = base.transform_fold(["Median", "Other median"], as_=["Portfolio", "Value"]).mark_line(strokeWidth=2).encode(
         y=alt.Y("Value:Q", title=None, axis=alt.Axis(format="$~s")),
         color=alt.Color("Portfolio:N", scale=alt.Scale(domain=["Median", "Other median"],
-                        range=[color, SERIES.get(other, "#656575")]), legend=alt.Legend(title=None,
+                        range=[color, SERIES.get(other, BENCH)]), legend=alt.Legend(title=None,
                         labelExpr=f"datum.label === 'Median' ? '{selected} median' : '{other} median'")),
-        strokeDash=alt.StrokeDash("Portfolio:N", scale=alt.Scale(domain=["Median", "Other median"],
-                                  range=[[1, 0], [6, 4]]), legend=None),
     )
     initial = alt.Chart(pd.DataFrame({"Value": [simulation["initial"]]})).mark_rule(
-        color="#A7A7A2", strokeDash=[2, 3]).encode(y="Value:Q")
+        color="#BDBDB8").encode(y="Value:Q")
     nearest = alt.selection_point(name="simulation_year", nearest=True, fields=["Year"],
                                   on="pointerover, click", empty=False)
     guide = base.mark_rule(color="#8B8B87").encode(
@@ -790,10 +804,9 @@ def simulation_chart(simulation, selected):
 
 
 def monte_carlo_page(m, params):
-    heading("Monte Carlo · Lecture 5", "One investment.", "Many possible paths.")
-    scenario_note(m, params)
-    html('<p class="lead">What might your capital be worth in the future? Explore 10,000 '
-         'simulated outcomes for our strategy and the fixed-weight benchmark, using the method from Lecture 5.</p>')
+    heading("Monte Carlo", "What might your capital be worth in future? 10,000 simulated paths for the "
+            "strategy and the benchmark, using the method from Lecture 5.")
+    page_scenario_note(m, params)
     data = backtest(m, params)
     if data is None:
         return
@@ -804,7 +817,7 @@ def monte_carlo_page(m, params):
             capital = investment_input("mc_capital")
         years = right.slider("Investment horizon (years)", 1, 30, 10, key="mc_years",
                              help="One initial investment, with no further deposits or withdrawals.")
-        st.caption("10,000 paths · monthly compounding · fixed seed 2270 · nominal USD · no deposits or withdrawals")
+        st.caption("10,000 paths, monthly compounding, fixed seed 2270, nominal USD, no deposits or withdrawals.")
     try:
         with st.spinner("Simulating possible wealth paths…"):
             simulation = simulation_data(m, results, capital, years)
@@ -814,11 +827,10 @@ def monte_carlo_page(m, params):
 
     summary = simulation["summary"]
     strategy = summary.loc["Strategy"]
-    html(f'<div class="mc-context"><span class="mc-pill">Modelled scenarios</span>'
-         f'<p>Starting with <strong>${capital:,.0f}</strong> for <strong>{years} '
+    html(f'<p class="mc-context">Starting with <strong>${capital:,.0f}</strong> for <strong>{years} '
          f'{"year" if years == 1 else "years"}</strong>. Parameters are estimated from '
-         f'<strong>{len(results)} monthly returns</strong>, {results.index[0]:%b %Y}–{results.index[-1]:%b %Y}, '
-         'after backtest transaction costs.</p></div>')
+         f'<strong>{len(results)} monthly returns</strong>, {results.index[0]:%b %Y} to {results.index[-1]:%b %Y}, '
+         'after backtest transaction costs.</p>')
     c1, c2, c3 = st.columns(3)
     c1.metric("Median end wealth", f"${strategy['Median end wealth']:,.0f}",
               help="Half of simulated final values fall below the median and half above it.")
@@ -828,7 +840,7 @@ def monte_carlo_page(m, params):
               help="Fraction of paths whose final nominal wealth is below the initial investment. "
                    "Temporary losses during the investment are not counted by this measure.")
     loss_paths = int(round(strategy["Probability of loss"] * simulation["n_sim"]))
-    st.caption(f"Strategy outcomes · {loss_paths:,} of {simulation['n_sim']:,} paths ended below "
+    st.caption(f"Strategy: {loss_paths:,} of {simulation['n_sim']:,} paths ended below "
                "initial capital. Zero simulated losses would not mean that future losses are impossible.")
 
     with st.container(key="panel_mc_paths"):
@@ -842,10 +854,10 @@ def monte_carlo_page(m, params):
                  f"**${band['5th'].iloc[-1]:,.0f}** and **${band['95th'].iloc[-1]:,.0f}**. "
                  "The darker area contains the middle 50%; the solid line is the median.")
         st.caption("The bands are percentiles at each month, not a guarantee that an entire path stays inside them. "
-                   "The dashed line shows the other portfolio's median; the dotted line marks your starting capital.")
+                   "The second line shows the other portfolio's median; the thin grey line marks your starting capital.")
 
     with st.container(key="panel_mc_comparison"):
-        st.subheader("Same capital. Same horizon.")
+        st.subheader("End wealth, side by side")
         st.write("Compare the full end-wealth distributions, rather than relying on one average.")
         formats = {column: "${:,.0f}" for column in summary.columns if column != "Probability of loss"}
         formats["Probability of loss"] = "{:.2%}"
@@ -860,11 +872,11 @@ def monte_carlo_page(m, params):
 
     st.subheader("How we get from history to scenarios")
     cards([
-        ("Estimate", "Start with our backtest", "Measure each portfolio's average monthly net return and "
+        ("1. Estimate from the backtest", "Measure each portfolio's average monthly net return and "
          "monthly volatility over the same historical sample."),
-        ("Simulate", "Draw 10,000 possible futures", "Draw normal monthly returns with those fixed parameters. "
+        ("2. Draw 10,000 possible futures", "Draw normal monthly returns with those fixed parameters. "
          "Compound your capital month by month, following Lecture 5."),
-        ("Interpret", "Count outcomes, show the spread", "Sort final values to find the percentiles. "
+        ("3. Count outcomes and show the spread", "Sort final values to find the percentiles. "
          "Count how many finish below your initial investment to estimate the chance of loss."),
     ])
     with st.expander("See the inputs, formulas and course connection"):
@@ -934,10 +946,9 @@ def activity_table(data, columns, formats=None):
 
 
 def trade_page(m, params):
-    heading("Trade history", "Every rebalance,", "month by month.")
+    heading("Trade history", "Model trades set by month-end signals; each earns the following month's return.")
     ma_months, vol_months = params["ma"], params["vol"]
-    scenario_note(m, params)
-    st.caption("Model trades based on month-end signals, with returns in the following month.")
+    page_scenario_note(m, params)
     data = backtest(m, params)
     if data is None:
         return
@@ -963,8 +974,8 @@ def trade_page(m, params):
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Rebalances", str(int((selected.event == "Rebalance").sum())))
     c2.metric("Asset trades", f"{len(trades):,}")
-    c3.metric("Traded notional · USD", f"${selected.traded_usd.sum():,.2f}")
-    c4.metric("Model costs · USD", f"${selected.cost_usd.sum():,.2f}")
+    c3.metric("Traded notional (USD)", f"${selected.traded_usd.sum():,.2f}")
+    c4.metric("Model costs (USD)", f"${selected.cost_usd.sum():,.2f}")
 
     st.subheader("Monthly rebalance log")
     date_formats = {"signal_date": "{:%d %b %Y}", "return_month": "{:%b %Y}"}
@@ -985,8 +996,9 @@ def trade_page(m, params):
     event = selected.loc[selected.signal_date == chosen].iloc[0]
     allocation = records.loc[records.signal_date == chosen].copy()
     with st.container(key="panel_rebalance"):
-        st.write(f"**{event.event}** · bought {event.buys:.2%}, sold {event.sells:.2%} of the portfolio · "
-                 f"cost ${event.cost_usd:,.2f} · {event.return_month:%B %Y} return {event.net_return:+.2%} after costs.")
+        st.write(f"**{event.event}.** Bought {event.buys:.2%} and sold {event.sells:.2%} of the portfolio, "
+                 f"at a cost of ${event.cost_usd:,.2f}. The {event.return_month:%B %Y} return was "
+                 f"{event.net_return:+.2%} after costs.")
         activity_table(allocation, {
             "asset": "Asset", "action": "Action", "previous_target": "Previous target",
             "pretrade_weight": "Before trade · drifted", "target_weight": "After trade · target",
@@ -1035,19 +1047,18 @@ def trade_page(m, params):
 
 # --- team -----------------------------------------------------------------------
 def team_page():
-    heading("Team", "Six people,", "one portfolio.")
+    heading("Team", "Group T, 2270 Financial Modeling, Nova SBE.")
     body = []
-    for i, person in enumerate(TEAM):
-        sid = (f'<p style="margin-top:.4rem">Student ID {escape(str(person["student_id"]))}</p>'
+    for person in TEAM:
+        sid = (f'<p>Student ID {escape(str(person["student_id"]))}</p>'
                if person["student_id"] else "")
         if person["photo"]:
             path = ROOT / person["photo"]
             src = f"data:image/{path.suffix.lstrip('.')};base64,{base64.b64encode(path.read_bytes()).decode()}"
             photo = f'<img src="{src}" class="avatar" style="object-fit:cover">'
         else:
-            photo = f'<div class="avatar {"alt" if i % 2 else ""}">{escape(person["initials"])}</div>'
-        body.append(f'<div class="card">{photo}<h4 style="margin-top:1rem">{escape(person["name"])}</h4>'
-                    f'<div class="mono">Project team</div>{sid}</div>')
+            photo = f'<div class="avatar">{escape(person["initials"])}</div>'
+        body.append(f'<div class="card">{photo}<h4>{escape(person["name"])}</h4>{sid}</div>')
     html(f'<div class="grid" style="--cols:3">{"".join(body)}</div>')
 
 
