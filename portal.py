@@ -624,7 +624,9 @@ def insights_page(m, params):
         squares = base.mark_rect(cornerRadius=3, stroke="white", strokeWidth=3).encode(
             color=alt.Color("Correlation:Q", scale=alt.Scale(domain=[-1, 1], domainMid=0,
                             scheme="redblue", reverse=True),
-                            legend=alt.Legend(title="Correlation", orient="right", direction="vertical", gradientLength=240)),
+                            legend=alt.Legend(title="Correlation", orient="right", direction="vertical",
+                                             gradientLength=alt.ExprRef(expr="height"), padding=0,
+                                             titleOrient="right", titleAnchor="middle", titleAlign="center")),
             tooltip=["Asset:N", "Other asset:N", alt.Tooltip("Correlation:Q", format=".2f")])
         labels = base.mark_text(fontSize=13).encode(text=alt.Text("Correlation:Q", format=".2f"),
                       color=alt.condition("abs(datum.Correlation) > 0.6", alt.value("white"), alt.value("#343432")))
