@@ -108,9 +108,17 @@
 .trend{display:block;font-size:.8125rem;margin-top:.125rem;color:var(--muted)}
 .trend.on{color:var(--up)}.trend.off{color:var(--down)}
 
-/* team */
-.avatar{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;font-size:1.0625rem;
-  color:#fff;background:var(--ink);margin-bottom:1rem}
+/* team: portrait photos in a 4:5 frame; an empty frame shows initials until a photo is added */
+.team{display:grid;gap:24px;grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:900px){.team{grid-template-columns:1fr 1fr}}
+.member{margin:0}
+.portrait{aspect-ratio:4/5;border-radius:12px;overflow:hidden;background:var(--raised);
+  border:1px solid var(--line);display:grid;place-items:center}
+.portrait img{width:100%;height:100%;object-fit:cover;display:block}
+.portrait-empty{font-size:2.5rem;font-weight:400;color:#9A9A96;letter-spacing:.02em}
+.member figcaption{padding:.75rem .125rem 0}
+.member h4{font-size:1rem;font-weight:500;margin:0}
+.member p{font-size:.875rem;color:var(--muted);margin:.25rem 0 0;font-variant-numeric:tabular-nums}
 
 /* footer */
 .foot{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;border-top:1px solid var(--line);

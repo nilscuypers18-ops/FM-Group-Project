@@ -123,7 +123,8 @@ as manager** are one-click demo navigation without passwords or accounts. After 
 a side navigation shows Overview, Scenarios, Investment Approach, Performance,
 Fund Insights, Crisis Analysis, Monte Carlo, Trade History and Team. Both demo roles
 can open Scenarios directly from Overview or the navigation. The Team page shows all six members and their student
-IDs. Edit `TEAM` in `portal.py` to add local photo paths.
+IDs. To add photos, save one portrait per member in `assets/team/` named `nils`, `michelle`, `hanna`,
+`felix`, `niklas` or `leif` (`.jpg`, `.png` or `.webp`); members without a file show their initials.
 
 **Scenarios** lets both roles adjust the AGG core, trend window, satellite volatility
 lookback and trading costs. The presets change one assumption from the base strategy
