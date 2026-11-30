@@ -191,7 +191,10 @@ def line_chart(data, ylabel, percent=False, colors=None, invert=False):
     if hasattr(data, "to_frame"):
         data = data.to_frame()
     colors = colors or [SERIES.get(c, "#6B6B6B") for c in data.columns]
-    chart = interactive_path(data, None, ylabel, ".1%" if percent else ",.2f", colors,
+    fmt = ".1%" if percent else ",.2f"
+    if ylabel == "Portfolio value · USD":
+        fmt = "$,.0f"
+    chart = interactive_path(data, None, ylabel, fmt, colors,
                              hover_key="month_hover", reverse=invert)
     show_chart(chart)
 
@@ -215,18 +218,19 @@ def show_chart(chart, key=None):
 def interactive_path(data, title, ylabel, fmt, colors, *, hover_key, zoom=None, reverse=False):
     frame = data.rename_axis("Month").reset_index()
     portfolios = list(data.columns)
+    date_format = "%b %Y" if data.index[-1] - data.index[0] < pd.Timedelta(days=3 * 365) else "%Y"
     scale = alt.Scale(domain=zoom) if zoom is not None else alt.Scale()
     base = alt.Chart(frame).encode(x=alt.X("Month:T", title=None, scale=scale,
-                                           axis=alt.Axis(format="%Y", tickCount=4, labelOverlap="greedy")))
+                                           axis=alt.Axis(format=date_format, tickCount=4, labelOverlap="greedy")))
     lines = base.transform_fold(portfolios, as_=["Portfolio", "Value"]).mark_line(
         clip=True, strokeWidth=2
     ).encode(
-        y=alt.Y("Value:Q", title=ylabel, axis=alt.Axis(format=fmt),
+        y=alt.Y("Value:Q", title=ylabel, axis=alt.Axis(format="$~s" if fmt.startswith("$") else fmt, tickCount=5),
                 scale=alt.Scale(zero=reverse, reverse=reverse)),
         color=alt.Color("Portfolio:N", scale=alt.Scale(domain=portfolios, range=colors),
                         legend=alt.Legend(title=None)),
         strokeDash=alt.StrokeDash("Portfolio:N", scale=alt.Scale(domain=portfolios,
-                                 range=[[1, 0], [7, 4], [2, 3]][:len(portfolios)]), legend=None),
+                                 range=[[1, 0], [7, 4], [2, 3], [10, 3, 2, 3]][:len(portfolios)]), legend=None),
     )
     nearest = alt.selection_point(name=hover_key, nearest=True, fields=["Month"],
                                   on="pointerover, click", clear="pointerout", empty=False)
@@ -547,22 +551,24 @@ def calendar_section(results):
         portfolio = st.selectbox("Heatmap portfolio", results.columns, key="heatmap_portfolio")
         grid = monthly_grid(results[portfolio])
         cells = grid.rename_axis("Year").reset_index().melt("Year", var_name="Month", value_name="Return")
-        cells["Month"] = cells["Month"].map(lambda value: calendar.month_abbr[value][0])
-        # Use numeric months for a stable order, including repeated initial letters.
-        cells["Month number"] = np.repeat(np.arange(1, 13), len(grid))
+        cells["Month name"] = cells["Month"].map(lambda value: calendar.month_abbr[value])
         limit = max(float(grid.abs().max().max()), .01)
         chart = alt.Chart(cells).mark_rect(cornerRadius=2, stroke="white", strokeWidth=2).encode(
-            x=alt.X("Month number:O", title=None, axis=alt.Axis(labelAngle=0,
+            x=alt.X("Month:O", title=None, axis=alt.Axis(labelAngle=0,
                     labelExpr="['J','F','M','A','M','J','J','A','S','O','N','D'][datum.value-1]")),
             y=alt.Y("Year:O", title=None, sort="descending", axis=alt.Axis(labelLimit=45)),
             color=alt.condition("isValid(datum.Return)", alt.Color("Return:Q", scale=alt.Scale(
                 domain=[-limit, 0, limit], range=["#C84D51", "#F5F5F0", "#258468"]), legend=None), alt.value("#EDEDEA")),
-            tooltip=["Year:O", alt.Tooltip("Month number:O", title="Month"), alt.Tooltip("Return:Q", format="+.2%")],
+            tooltip=["Year:O", alt.Tooltip("Month name:N", title="Month"), alt.Tooltip("Return:Q", format="+.2%")],
         ).properties(height=max(320, len(grid) * 25))
-        show_chart(chart)
+        labels = chart.mark_text(fontSize=alt.ExprRef(expr="width >= 650 ? 10 : 0")).encode(
+            text=alt.condition("isValid(datum.Return)", alt.Text("Return:Q", format="+.1%"), alt.value("—")),
+            color=alt.condition(f"abs(datum.Return) > {limit * .65}", alt.value("white"), alt.value("#343432")),
+        )
+        show_chart(chart + labels)
         st.caption("Each cell is one month's net return, not an annualised figure. "
-                   "Green indicates a gain, red a loss; signed values also show the direction. "
-                   "Grey cells (—) are outside the sample, not zero-return months.")
+                   "Green indicates a gain and red a loss. Tap or hover to read a value. "
+                   "Grey cells are outside the sample. Values are also available in the table below.")
         with st.expander("View monthly return table"):
             readable = grid.rename(columns=lambda month: calendar.month_abbr[month])
             st.dataframe(readable.style.format("{:+.2%}", na_rep="—"), width="stretch")
@@ -701,7 +707,8 @@ def crisis_page(m, params):
         baseline = alt.Chart(pd.DataFrame({"Value": [1.0]})).mark_rule(
             color="#A7A7A2", strokeDash=[4, 4]).encode(y="Value:Q")
         show_chart(shading + baseline + chart)
-        st.caption("Shading marks the crisis window. Recovery counts calendar months from each portfolio's "
+        st.caption("Shading marks the crisis window and the horizontal dashed line marks the starting value of 1. "
+                   "Recovery counts calendar months from each portfolio's "
                    "lowest value inside that window until it first regains its pre-crisis starting value. "
                    "It is not recovery to a later portfolio peak. The search uses all subsequent available returns.")
     st.subheader("Across all three crises")

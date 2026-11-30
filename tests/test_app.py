@@ -257,7 +257,7 @@ class FundPagesChecks(unittest.TestCase):
             self.assertTrue(any("100%" in item.value for item in app.get("html")))
             app.radio(key="portal_page").set_value("Fund Insights").run(timeout=60)
             self.assertEqual(len(app.exception), 0)
-            self.assertEqual(len(app.get("image")), 4)
+            self.assertEqual(len(app.get("vega_lite_chart")), 4)
             app.radio(key="portal_page").set_value("Performance").run(timeout=60)
             self.assertEqual(len(app.exception), 0)
             app.selectbox(key="heatmap_portfolio").set_value(sg.BENCHMARK).run(timeout=60)
