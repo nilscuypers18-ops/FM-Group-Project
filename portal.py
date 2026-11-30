@@ -196,22 +196,26 @@ def line_chart(data, ylabel, percent=False, colors=None, invert=False):
     if hasattr(data, "to_frame"):
         data = data.to_frame()
     colors = colors or [SERIES.get(c, "#6B6B6B") for c in data.columns]
-    with plt.rc_context({"font.size": 10, "axes.labelcolor": "#6B6B6B", "xtick.color": "#6B6B6B",
-                         "ytick.color": "#6B6B6B", "axes.edgecolor": "#E6E6E3"}):
-        fig, ax = plt.subplots(figsize=(11, 3.8))
-        data.plot(ax=ax, linewidth=1.8, color=colors)
-        ax.set_ylabel(ylabel)
-        ax.set_xlabel("")
-        ax.grid(axis="y", color="#ECECE9", linewidth=.7)
-        ax.spines[["top", "right"]].set_visible(False)
-        ax.legend(frameon=False, loc="lower left", bbox_to_anchor=(0, 1), ncol=3)
-        if percent:
-            ax.yaxis.set_major_formatter(PercentFormatter(1))
-        if invert:
-            ax.invert_yaxis()
-        fig.tight_layout()
-        st.pyplot(fig, width="stretch")
-        plt.close(fig)
+    chart = interactive_path(data, None, ylabel, ".1%" if percent else ",.2f", colors,
+                             hover_key="hover_" + str(st.session_state.get("chart_count", 0)), reverse=invert)
+    st.session_state.chart_count = st.session_state.get("chart_count", 0) + 1
+    show_chart(chart)
+
+
+def show_chart(chart, key=None):
+    """Use the same readable type, spacing and white canvas for every chart."""
+    chart = chart.configure(
+        background="#FFFFFF", padding={"top": 20, "bottom": 14, "left": 4, "right": 12},
+        font="Geist, Arial, sans-serif",
+    ).configure_view(stroke=None).configure_axis(
+        labelFontSize=12, titleFontSize=12, titleFontWeight="normal", titlePadding=14,
+        labelPadding=8, domain=False, ticks=False, gridColor="#EFEFEC", labelColor="#62625F",
+        titleColor="#62625F", labelLimit=110,
+    ).configure_legend(
+        orient="bottom", direction="vertical", labelFontSize=12, labelColor="#454542",
+        labelLimit=300, rowPadding=8, padding=14, symbolStrokeWidth=2,
+    ).configure_title(anchor="start", fontSize=14, fontWeight=500, color="#343432", offset=18)
+    st.altair_chart(chart, theme=None, width="stretch", key=key)
 
 
 def interactive_path(data, title, ylabel, fmt, colors, *, hover_key, zoom=None, reverse=False):
@@ -219,25 +223,26 @@ def interactive_path(data, title, ylabel, fmt, colors, *, hover_key, zoom=None, 
     portfolios = list(data.columns)
     scale = alt.Scale(domain=zoom) if zoom is not None else alt.Scale()
     base = alt.Chart(frame).encode(x=alt.X("Month:T", title=None, scale=scale,
-                                           axis=alt.Axis(format="%b %Y", labelOverlap="greedy")))
+                                           axis=alt.Axis(format="%Y", tickCount=4, labelOverlap="greedy")))
     lines = base.transform_fold(portfolios, as_=["Portfolio", "Value"]).mark_line(
         clip=True, strokeWidth=2
     ).encode(
         y=alt.Y("Value:Q", title=ylabel, axis=alt.Axis(format=fmt),
                 scale=alt.Scale(zero=reverse, reverse=reverse)),
         color=alt.Color("Portfolio:N", scale=alt.Scale(domain=portfolios, range=colors),
-                        legend=alt.Legend(title=None, orient="top")),
+                        legend=alt.Legend(title=None)),
         strokeDash=alt.StrokeDash("Portfolio:N", scale=alt.Scale(domain=portfolios,
                                  range=[[1, 0], [7, 4], [2, 3]][:len(portfolios)]), legend=None),
     )
     nearest = alt.selection_point(name=hover_key, nearest=True, fields=["Month"],
-                                  on="pointerover", clear="pointerout", empty=False)
+                                  on="pointerover, click", clear="pointerout", empty=False)
     tooltip = [alt.Tooltip("Month:T", title="Month", format="%b %Y")]
     tooltip += [alt.Tooltip(field=name, type="quantitative", title=name, format=fmt) for name in portfolios]
     guide = base.mark_rule(clip=True, color="#777772").encode(
         opacity=alt.when(nearest).then(alt.value(.65)).otherwise(alt.value(0)), tooltip=tooltip
     ).add_params(nearest)
-    return (lines + guide).properties(title=title, height=225, width="container")
+    chart = (lines + guide).properties(height=250, width="container")
+    return chart.properties(title=title) if title else chart
 
 
 # --- overview -----------------------------------------------------------------
