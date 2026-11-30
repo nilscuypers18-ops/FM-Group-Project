@@ -440,9 +440,11 @@ def performance(m, params):
         html('<div class="mono">Allocation history</div>')
         positions = holdings(detail.loc[first:last])
         allocation = positions.rename_axis("Month").reset_index().melt("Month", var_name="Asset", value_name="Weight")
+        allocation["Stack order"] = allocation["Asset"].map({asset: i for i, asset in enumerate(positions.columns)})
         chart = alt.Chart(allocation).mark_area().encode(
             x=alt.X("Month:T", title=None, axis=alt.Axis(format="%Y", tickCount=4)),
             y=alt.Y("Weight:Q", title=None, axis=alt.Axis(format=".0%"), stack="zero"),
+            order=alt.Order("Stack order:Q", sort="ascending"),
             color=alt.Color("Asset:N", scale=alt.Scale(domain=list(positions.columns),
                             range=[ASSETS[c][2] for c in positions.columns]), legend=alt.Legend(title=None)),
             tooltip=[alt.Tooltip("Month:T", format="%b %Y"), "Asset:N", alt.Tooltip("Weight:Q", format=".1%")],
@@ -622,7 +624,7 @@ def insights_page(m, params):
         squares = base.mark_rect(cornerRadius=3, stroke="white", strokeWidth=3).encode(
             color=alt.Color("Correlation:Q", scale=alt.Scale(domain=[-1, 1], domainMid=0,
                             scheme="redblue", reverse=True),
-                            legend=alt.Legend(title="Correlation", orient="bottom", direction="horizontal", gradientLength=200)),
+                            legend=alt.Legend(title="Correlation", orient="right", direction="vertical", gradientLength=240)),
             tooltip=["Asset:N", "Other asset:N", alt.Tooltip("Correlation:Q", format=".2f")])
         labels = base.mark_text(fontSize=13).encode(text=alt.Text("Correlation:Q", format=".2f"),
                       color=alt.condition("abs(datum.Correlation) > 0.6", alt.value("white"), alt.value("#343432")))
