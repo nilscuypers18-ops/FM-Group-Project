@@ -20,7 +20,9 @@ backtest with costs → performance measures → sensitivity → limitations.
 The existing group concept is a family office seeking long-term wealth preservation
 and growth in USD. The base rule keeps 60% in AGG and allocates a 40% satellite
 budget across SPY, GLD and DBC using inverse trailing 12-month volatility.
-An asset is held only above its trailing 10-month simple moving average.
+An asset is held only above its trailing 8-month simple moving average. The group
+first used Faber's (2007) 10-month average and chose 8 months after seeing the
+sensitivity table; the notebook discloses this as a limitation (data snooping).
 Its inactive share goes to the cash proxy; active assets do not absorb that share.
 
 Signals use month-end information and earn the following month's return.
@@ -31,8 +33,9 @@ liquidation is not charged. All portfolios use the same conventions.
 
 Prices start in February 2006. **Backtest returns start in March 2007 and end
 in October 2026.** Thirteen prices are needed to estimate twelve monthly returns.
-The benchmark is 40/60 SPY/AGG (40% equity, 60% bonds), rebalanced monthly.
-It has the same 60% bond share as the strategy's core.
+The benchmark is a fixed-weight version of the strategy's own assets: 60% AGG plus
+13.33% each in SPY, GLD and DBC, rebalanced monthly with the same costs. It shows
+what the rules (inverse-volatility weights and trend filter) add.
 
 Data: Yahoo Finance API via `yfinance`, adjusted daily ETF closes converted to
 calendar month-end. Cash return is the preceding `^IRX` annual quoted yield
@@ -54,7 +57,7 @@ month-end drawdowns since March 2007.
 The portal's **Crisis Analysis** page uses the notebook's return windows:
 Nov 2007–Feb 2009, Jan–Mar 2020 and Jan–Sep 2022. The preceding month-end is
 the starting value of 1. It compares net returns, local maximum drawdown and
-recovery for the strategy and 40/60 benchmark. Recovery counts months from
+recovery for the strategy and fixed-weight benchmark. Recovery counts months from
 the lowest value inside the crisis to the first subsequent return to the
 pre-crisis starting value; unrecovered paths are labelled through the sample end.
 Month-end observations understate intramonth losses.
@@ -127,7 +130,7 @@ IDs. Edit `TEAM` in `portal.py` to add local photo paths.
 lookback and trading costs. The presets change one assumption from the base strategy
 and Reset to base restores the notebook defaults. The comparison shows CAGR, maximum
 drawdown, volatility and ending wealth for the base strategy, the active scenario and
-the 40/60 benchmark over the same months. The base strategy uses the original cost
+the fixed-weight benchmark over the same months. The base strategy uses the original cost
 setting. The benchmark uses the active scenario's trading cost, as on the other
 pages. The volatility lookback is capped at 12 months so all settings preserve the
 March 2007 start date. The active assumptions carry across pages during the demo session.

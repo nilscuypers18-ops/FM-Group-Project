@@ -33,7 +33,7 @@ TEAM = [
 ]
 ROOT = Path(__file__).resolve().parent
 ACCENT = "#F26B3A"
-SERIES = {"Strategy": ACCENT, "40/60 SPY/AGG": "#0A0A0A"}
+SERIES = {"Strategy": ACCENT, "Fixed-weight benchmark": "#0A0A0A"}
 ASSETS = {  # ticker -> name, role, colour
     "AGG": ("US Aggregate Bonds", "Core", "#3F3F46"),
     "SPY": ("S&P 500", "Satellite", ACCENT),
@@ -246,7 +246,7 @@ def overview(m, params):
     with st.container(key="panel_scenario_entry"):
         summary, action = st.columns([3, 2], vertical_alignment="center")
         summary.markdown("**How do your assumptions change the outcome?**")
-        summary.caption("Compare your settings with the base strategy and the 40/60 benchmark.")
+        summary.caption("Compare your settings with the base strategy and the fixed-weight benchmark.")
         action.button("Explore scenarios", key="open_scenarios", type="primary", width="stretch",
                       on_click=st.session_state.update, args=({"portal_page": "Scenarios"},))
     data = backtest(m, params)
@@ -258,10 +258,10 @@ def overview(m, params):
     s, b = table.loc["Strategy"], table.loc[m.BENCHMARK]
     c1, c2, c3 = st.columns(3)
     c1.metric("Annualised return", f"{s['Ann. return']:.2%}",
-              f"{(s['Ann. return'] - b['Ann. return']) * 100:+.2f} pp vs 40/60")
-    c2.metric("Sharpe ratio", f"{s['Sharpe']:.2f}", f"{s['Sharpe'] - b['Sharpe']:+.2f} vs 40/60")
+              f"{(s['Ann. return'] - b['Ann. return']) * 100:+.2f} pp vs benchmark")
+    c2.metric("Sharpe ratio", f"{s['Sharpe']:.2f}", f"{s['Sharpe'] - b['Sharpe']:+.2f} vs benchmark")
     c3.metric("Maximum drawdown", f"{s['Max drawdown']:.2%}",
-              f"{(s['Max drawdown'] - b['Max drawdown']) * 100:+.2f} pp vs 40/60", delta_color="inverse")
+              f"{(s['Max drawdown'] - b['Max drawdown']) * 100:+.2f} pp vs benchmark", delta_color="inverse")
 
     with st.container(key="panel_growth"):
         st.subheader("What would your investment have become?")
@@ -272,7 +272,7 @@ def overview(m, params):
                   f"${wealth['Strategy'].iloc[-1] - capital:+,.2f} total gain / loss")
         c2.metric("Benchmark ending value", f"${wealth[m.BENCHMARK].iloc[-1]:,.2f}")
         c3.metric("Compound annual growth · CAGR", f"{s['CAGR']:.2%}",
-                  f"{(s['CAGR'] - b['CAGR']) * 100:+.2f} pp vs 40/60")
+                  f"{(s['CAGR'] - b['CAGR']) * 100:+.2f} pp vs benchmark")
         html(f'<div class="mono">{results.index[0]:%b %Y} – {results.index[-1]:%b %Y} · net of model costs</div>')
         line_chart(wealth, "Portfolio value · USD")
         st.caption("Historical illustration with one initial investment, no deposits or withdrawals. "
@@ -367,7 +367,7 @@ def scenarios_page(m, params):
         shown = shown.format("${:,.0f}", subset=pd.IndexSlice[["Ending value"], :])
         shown = shown.format("{:.0f}", subset=pd.IndexSlice[["Trading cost (bps)"], :])
         st.dataframe(shown, width="stretch")
-        st.caption("The base strategy uses the notebook defaults. The monthly rebalanced 40/60 benchmark "
+        st.caption("The base strategy uses the notebook defaults. The monthly rebalanced fixed-weight benchmark "
                    "uses the trading cost selected for your scenario.")
         if params == defaults:
             st.caption("Your settings match the base strategy. Change a slider or choose a preset to see the difference.")
@@ -402,7 +402,7 @@ def performance(m, params):
         html(f'<div class="mono">Performance measures · {results.index[0]:%b %Y} – {results.index[-1]:%b %Y}</div>')
         st.dataframe(shown.rename_axis("Measure"), width="stretch")
         st.caption("Volatility = √12 × std. Sharpe uses excess returns over T-bills. Alpha and beta vs "
-                   "40/60 SPY/AGG on excess returns; beta not annualised. Drawdown shown as a positive loss.")
+                   "the fixed-weight benchmark on excess returns; beta not annualised. Drawdown shown as a positive loss.")
     with st.container(key="panel_performance_paths"):
         st.subheader("Growth and drawdown")
         st.caption("Both portfolios start at USD 100 for the selected period. Drawdowns use the highs reached "
@@ -574,7 +574,7 @@ def insights_page(m, params):
     prices, _, results, _, detail = data
     cards([
         ("Mandate", "Long-term wealth preservation & growth", "USD-based model portfolio with monthly rebalancing; no leverage or short positions."),
-        ("Comparison", "40% SPY / 60% AGG", "A monthly rebalanced stock/bond benchmark, measured over the same dates and with the same cost assumptions."),
+        ("Comparison", "60% AGG / 13.3% each SPY, GLD, DBC", "The same assets at fixed weights, rebalanced monthly, measured over the same dates and with the same cost assumptions."),
         ("Evidence", f"{len(results)} monthly observations", f"{results.index[0]:%b %Y} to {results.index[-1]:%b %Y}. Historical net returns; not a live fund track record."),
     ])
     with st.container(key="panel_assets"):
@@ -692,7 +692,7 @@ def crisis_page(m, params):
                      else max(window.index[-1], recovery_dates.max()))
         path = m.cumulative(results.loc[start:last_date])
         fig, ax = plt.subplots(figsize=(11, 3.8))
-        path.plot(ax=ax, color=[SERIES[c] for c in path.columns], linewidth=1.8)
+        path.plot(ax=ax, color=[SERIES.get(c, "#6B6B6B") for c in path.columns], linewidth=1.8)
         ax.axhline(1, color="#9A9A96", linestyle="--", linewidth=.9, label="Pre-crisis starting value")
         ax.axvspan(path.index[0], window.index[-1], color=ACCENT, alpha=.07)
         ax.set_xlabel("")
@@ -770,7 +770,7 @@ def monte_carlo_page(m, params):
     heading("Monte Carlo · Lecture 5", "One investment.", "Many possible paths.")
     scenario_note(m, params)
     html('<p class="lead">What might your capital be worth in the future? Explore 10,000 '
-         'simulated outcomes for our strategy and the 40/60 benchmark, using the method from Lecture 5.</p>')
+         'simulated outcomes for our strategy and the fixed-weight benchmark, using the method from Lecture 5.</p>')
     data = backtest(m, params)
     if data is None:
         return
