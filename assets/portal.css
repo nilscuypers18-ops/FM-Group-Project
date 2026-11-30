@@ -49,6 +49,7 @@
   letter-spacing:-.025em;padding:.25rem 0 .75rem}
 [class*="st-key-panel"] [data-testid="stCaptionContainer"] p{line-height:1.65;color:var(--muted)}
 [data-testid="stVegaLiteChart"]{margin-top:.5rem}
+.st-key-correlation_chart{max-width:620px;margin-inline:auto}
 /* Streamlit sizes concatenated plot areas before Vega adds the shared left margin. */
 .st-key-performance_chart_frame{padding-inline-end:3.75rem}
 

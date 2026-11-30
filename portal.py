@@ -201,6 +201,10 @@ def line_chart(data, ylabel, percent=False, colors=None, invert=False):
 
 def show_chart(chart, key=None):
     """Use the same readable type, spacing and white canvas for every chart."""
+    # Preserve the plot height when Streamlit fits the chart to its container.
+    # Fitting both dimensions also subtracts the legend from the available height.
+    if not isinstance(chart, alt.VConcatChart):
+        chart = chart.properties(autosize=alt.AutoSizeParams(type="fit-x", contains="padding"))
     chart = chart.configure(
         background="#FFFFFF", padding={"top": 20, "bottom": 14, "left": 4, "right": 12},
         font="Geist, Arial, sans-serif",
@@ -209,8 +213,9 @@ def show_chart(chart, key=None):
         labelPadding=8, domain=False, ticks=False, gridColor="#EFEFEC", labelColor="#62625F",
         titleColor="#62625F", labelLimit=110,
     ).configure_legend(
-        orient="bottom", direction="vertical", labelFontSize=12, labelColor="#454542",
-        labelLimit=300, rowPadding=8, padding=14, symbolStrokeWidth=2,
+        orient="top", direction="horizontal", columns=alt.ExprRef(expr="width < 450 ? 1 : 5"),
+        labelFontSize=12, labelColor="#454542", labelLimit=300,
+        rowPadding=8, columnPadding=20, padding=6, offset=16, symbolStrokeWidth=2,
     ).configure_title(anchor="start", fontSize=14, fontWeight=500, color="#343432", offset=18)
     st.altair_chart(chart, theme=None, width="stretch", key=key)
 
@@ -230,7 +235,8 @@ def interactive_path(data, title, ylabel, fmt, colors, *, hover_key, zoom=None, 
         color=alt.Color("Portfolio:N", scale=alt.Scale(domain=portfolios, range=colors),
                         legend=alt.Legend(title=None)),
         strokeDash=alt.StrokeDash("Portfolio:N", scale=alt.Scale(domain=portfolios,
-                                 range=[[1, 0], [7, 4], [2, 3], [10, 3, 2, 3]][:len(portfolios)]), legend=None),
+                                 range=[[7, 4] if name == "Fixed-weight benchmark" else [1, 0]
+                                        for name in portfolios]), legend=None),
     )
     nearest = alt.selection_point(name=hover_key, nearest=True, fields=["Month"],
                                   on="pointerover, click", clear="pointerout", empty=False)
@@ -239,7 +245,7 @@ def interactive_path(data, title, ylabel, fmt, colors, *, hover_key, zoom=None, 
     guide = base.mark_rule(clip=True, color="#777772").encode(
         opacity=alt.when(nearest).then(alt.value(.65)).otherwise(alt.value(0)), tooltip=tooltip
     ).add_params(nearest)
-    chart = (lines + guide).properties(height=250, width="container")
+    chart = (lines + guide).properties(height=310, width="container")
     return chart.properties(title=title) if title else chart
 
 
@@ -440,7 +446,7 @@ def performance(m, params):
             color=alt.Color("Asset:N", scale=alt.Scale(domain=list(positions.columns),
                             range=[ASSETS[c][2] for c in positions.columns]), legend=alt.Legend(title=None)),
             tooltip=[alt.Tooltip("Month:T", format="%b %Y"), "Asset:N", alt.Tooltip("Weight:Q", format=".1%")],
-        ).properties(height=250)
+        ).properties(height=310)
         show_chart(chart)
     with st.container(key="panel_costs"):
         html('<div class="mono">Before and after transaction costs</div>')
@@ -555,10 +561,14 @@ def calendar_section(results):
         limit = max(float(grid.abs().max().max()), .01)
         chart = alt.Chart(cells).mark_rect(cornerRadius=2, stroke="white", strokeWidth=2).encode(
             x=alt.X("Month:O", title=None, axis=alt.Axis(labelAngle=0,
-                    labelExpr="['J','F','M','A','M','J','J','A','S','O','N','D'][datum.value-1]")),
-            y=alt.Y("Year:O", title=None, sort="descending", axis=alt.Axis(labelLimit=45)),
+                    labelExpr="(width < 550 ? ['J','F','M','A','M','J','J','A','S','O','N','D'] : "
+                              "['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'])[datum.value-1]")),
+            y=alt.Y("Year:O", title=None, sort="ascending", axis=alt.Axis(labelLimit=45)),
             color=alt.condition("isValid(datum.Return)", alt.Color("Return:Q", scale=alt.Scale(
-                domain=[-limit, 0, limit], range=["#C84D51", "#F5F5F0", "#258468"]), legend=None), alt.value("#EDEDEA")),
+                domain=[-limit, limit], scheme="redyellowgreen", domainMid=0),
+                legend=alt.Legend(title="Monthly return", format=".0%", orient="bottom",
+                                  direction="horizontal", gradientLength=200)),
+                alt.value("#EDEDEA")),
             tooltip=["Year:O", alt.Tooltip("Month name:N", title="Month"), alt.Tooltip("Return:Q", format="+.2%")],
         ).properties(height=max(320, len(grid) * 25))
         labels = chart.mark_text(fontSize=alt.ExprRef(expr="width >= 650 ? 10 : 0")).encode(
@@ -606,15 +616,18 @@ def insights_page(m, params):
         asset_returns = prices.pct_change().reindex(results.index)[m.ASSETS]
         corr = asset_returns.corr()
         cells = corr.rename_axis("Asset").reset_index().melt("Asset", var_name="Other asset", value_name="Correlation")
-        base = alt.Chart(cells).encode(x=alt.X("Other asset:N", title=None, axis=alt.Axis(labelAngle=0)),
-                                       y=alt.Y("Asset:N", title=None))
+        base = alt.Chart(cells).encode(x=alt.X("Other asset:N", title=None, sort=m.ASSETS,
+                                              axis=alt.Axis(labelAngle=0)),
+                                       y=alt.Y("Asset:N", title=None, sort=m.ASSETS))
         squares = base.mark_rect(cornerRadius=3, stroke="white", strokeWidth=3).encode(
-            color=alt.Color("Correlation:Q", scale=alt.Scale(domain=[-1, 0, 1],
-                            range=["#C84D51", "#F5F5F0", "#367598"]), legend=None),
+            color=alt.Color("Correlation:Q", scale=alt.Scale(domain=[-1, 1], domainMid=0,
+                            scheme="redblue", reverse=True),
+                            legend=alt.Legend(title="Correlation", orient="bottom", direction="horizontal", gradientLength=200)),
             tooltip=["Asset:N", "Other asset:N", alt.Tooltip("Correlation:Q", format=".2f")])
         labels = base.mark_text(fontSize=13).encode(text=alt.Text("Correlation:Q", format=".2f"),
                       color=alt.condition("abs(datum.Correlation) > 0.6", alt.value("white"), alt.value("#343432")))
-        show_chart((squares + labels).properties(height=260))
+        with st.container(key="correlation_chart"):
+            show_chart((squares + labels).properties(height=340))
         st.caption("Computed from adjusted monthly ETF returns over the portfolio backtest sample. "
                    "Historical correlations can change, especially during crises; diversification does not guarantee protection.")
     with st.container(key="panel_rolling_risk"):
