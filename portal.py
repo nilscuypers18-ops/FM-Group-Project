@@ -1,7 +1,7 @@
 """Presentation layer for the T Capital portal (Streamlit).
 
 Calculations come from app.py (strategy cells of the notebook); trade history
-logic lives in activity.py. Edit TEAM below to add local photo paths.
+logic lives in activity.py. Team photos: drop <photo>.jpg (or .png/.webp) into assets/team/.
 The two logins are one-click demo roles, not authentication.
 """
 import base64
@@ -18,14 +18,16 @@ from activity import rebalance_history
 from fund_analytics import CRISES, calendar_returns, monthly_grid, crisis_summary
 
 
+# "photo" is the file name (without extension) looked up in assets/team/; missing files show a placeholder.
 TEAM = [
-    {"name": "Nils Andreas Cuypers", "initials": "NC", "photo": None, "student_id": "78681"},
-    {"name": "Michelle de Kock", "initials": "MD", "photo": None, "student_id": "79818"},
-    {"name": "Hanna Kiss", "initials": "HK", "photo": None, "student_id": "78909"},
-    {"name": "Felix Michele Mellino", "initials": "FM", "photo": None, "student_id": "79820"},
-    {"name": "Niklas Peter", "initials": "NP", "photo": None, "student_id": "78399"},
-    {"name": "Leif Plötzky", "initials": "LP", "photo": None, "student_id": "78151"},
+    {"name": "Nils Andreas Cuypers", "initials": "NC", "photo": "nils", "student_id": "78681"},
+    {"name": "Michelle de Kock", "initials": "MD", "photo": "michelle", "student_id": "79818"},
+    {"name": "Hanna Kiss", "initials": "HK", "photo": "hanna", "student_id": "78909"},
+    {"name": "Felix Michele Mellino", "initials": "FM", "photo": "felix", "student_id": "79820"},
+    {"name": "Niklas Peter", "initials": "NP", "photo": "niklas", "student_id": "78399"},
+    {"name": "Leif Plötzky", "initials": "LP", "photo": "leif", "student_id": "78151"},
 ]
+PHOTO_TYPES = {".jpg": "jpeg", ".jpeg": "jpeg", ".png": "png", ".webp": "webp"}
 ROOT = Path(__file__).resolve().parent
 ACCENT = "#F26B3A"
 BENCH = "#77777A"  # the benchmark is context, so it stays neutral; the accent belongs to the strategy
@@ -1046,20 +1048,27 @@ def trade_page(m, params):
 
 
 # --- team -----------------------------------------------------------------------
+def team_photo(person):
+    """Inline the member's photo from assets/team/, or None when no file has been added yet."""
+    for suffix, kind in PHOTO_TYPES.items():
+        path = ROOT / "assets" / "team" / f"{person['photo']}{suffix}"
+        if path.is_file():
+            return f"data:image/{kind};base64,{base64.b64encode(path.read_bytes()).decode()}"
+    return None
+
+
 def team_page():
     heading("Team", "Group T, 2270 Financial Modeling, Nova SBE.")
     body = []
     for person in TEAM:
-        sid = (f'<p>Student ID {escape(str(person["student_id"]))}</p>'
-               if person["student_id"] else "")
-        if person["photo"]:
-            path = ROOT / person["photo"]
-            src = f"data:image/{path.suffix.lstrip('.')};base64,{base64.b64encode(path.read_bytes()).decode()}"
-            photo = f'<img src="{src}" class="avatar" style="object-fit:cover">'
-        else:
-            photo = f'<div class="avatar">{escape(person["initials"])}</div>'
-        body.append(f'<div class="card">{photo}<h4>{escape(person["name"])}</h4>{sid}</div>')
-    html(f'<div class="grid" style="--cols:3">{"".join(body)}</div>')
+        name = escape(person["name"])
+        src = team_photo(person)
+        frame = (f'<img src="{src}" alt="{name}">' if src else
+                 f'<span class="portrait-empty" aria-hidden="true">{escape(person["initials"])}</span>')
+        sid = f'<p>Student ID {escape(str(person["student_id"]))}</p>' if person["student_id"] else ""
+        body.append(f'<figure class="member"><div class="portrait">{frame}</div>'
+                    f'<figcaption><h4>{name}</h4>{sid}</figcaption></figure>')
+    html(f'<div class="team">{"".join(body)}</div>')
 
 
 def render_app(model):
